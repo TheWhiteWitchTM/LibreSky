@@ -916,6 +916,8 @@ assert.match(videoPost, /class="video"/);
 assert.match(videoPost, /--vw:720;--vh:1280/);
 assert.match(videoPost, /playlist\.m3u8/);
 assert.match(videoPost, /alt="A portrait clip"/);
+assert.match(videoPost, /class="media-row"/);
+assert.match(videoPost, /class="media-alt"/);
 const tallVideo = postHtml({
   post: {
     uri: 'at://did:x/app.bsky.feed.post/tall',
@@ -930,6 +932,7 @@ const tallVideo = postHtml({
   },
 });
 assert.match(tallVideo, /--vw:200;--vh:400/);
+assert.doesNotMatch(tallVideo, /media-row/);
 const savedPost = postHtml({
   post: {
     uri: 'at://did:x/app.bsky.feed.post/1',

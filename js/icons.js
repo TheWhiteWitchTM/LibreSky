@@ -50,6 +50,14 @@ const PATHS = {
   paypal: '<path fill="currentColor" d="M8.2 4.8h4.2c2.2 0 3.6 1.2 3.3 3.3-.4 2.4-2 3.5-4.2 3.5H9.6l-.5 3.2H6.6L8.2 4.8zm1.3 5h1.7c1.1 0 1.8-.5 2-1.6.2-.9-.2-1.5-1.2-1.5H9.9l-.4 3.1z"/><path fill="currentColor" d="M12.2 8.2h1.6c1 0 1.6.4 1.4 1.4-.2 1-.8 1.5-1.8 1.5h-1.5l.3-2.9z" opacity=".55"/>',
   star: '<path fill="currentColor" d="M12 3.2 14.5 8.8 20.6 9.4 16 13.5 17.3 19.5 12 16.4 6.7 19.5 10 13.5 3.4 9.4 9.5 8.8 12 3.2z"/>',
   article: '<path fill="currentColor" d="M7 3.5h7.2L19 8.2V20a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 20V5A1.5 1.5 0 0 1 7.5 3.5H7zm7 1.3V9h4.1"/><path fill="currentColor" d="M8.5 12h7v1.4h-7V12zm0 3h7v1.4h-7V15zm0 3h4.5v1.4H8.5V18z"/>',
+  checks: '<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m4 12.2 3.2 3.2L12.2 9M11 13.4 13.2 16 20.5 8"/>',
+  trash: '<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 7.5h14M9.2 7.5V5.2h5.6v2.3M8.2 7.5l.7 12h6.2l.7-12"/>',
+  users: '<path fill="currentColor" d="M8.6 11.2a3.1 3.1 0 1 0-3.1-3.1 3.1 3.1 0 0 0 3.1 3.1zm7.3.5a2.5 2.5 0 1 0-2.5-2.5 2.5 2.5 0 0 0 2.5 2.5zM2.8 18.6a5.8 5.8 0 0 1 11.6 0 .7.7 0 0 1-.7.7H3.5a.7.7 0 0 1-.7-.7zm11.2-.2a4.4 4.4 0 0 1 2-3.3 4.2 4.2 0 0 1 5.4 4 .7.7 0 0 1-.7.7h-6.7z"/>',
+  'user-plus': '<path fill="currentColor" d="M8.2 11.2a3.1 3.1 0 1 0-3.1-3.1 3.1 3.1 0 0 0 3.1 3.1zM2.6 18.6a5.6 5.6 0 0 1 10.4-2.6.8.8 0 0 1-.2 1.1 4.6 4.6 0 0 0-1.2 1.5.7.7 0 0 1-.7.7H3.3a.7.7 0 0 1-.7-.7zM18 8.2V11h2.6v1.6H18v2.6h-1.6V12.6H13.8V11H16.4V8.2H18z"/>',
+  pencil: '<path fill="currentColor" d="m14.2 4.2 3.6 3.6L8 17.6H4.4V14zM16.4 3.4l1.2-1.2a1.5 1.5 0 0 1 2.1 0l1.1 1.1a1.5 1.5 0 0 1 0 2.1l-1.2 1.2z"/>',
+  send: '<path fill="currentColor" d="M3.4 11.2 20.4 4.4l-6.6 15.2-2.3-6.1-8.1-2.3z"/>',
+  expand: '<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 4H4v5M15 4h5v5M20 15v5h-5M4 15v5h5"/>',
+  stop: '<rect x="7" y="7" width="10" height="10" rx="1.6" fill="currentColor"/>',
 };
 
 export function icon(name) {

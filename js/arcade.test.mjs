@@ -4,9 +4,12 @@ import { gamesPageHtml } from './games.js';
 import {
   arcadeCues,
   queueDir,
+  queueHockey,
   queuePong,
+  startHockey,
   startPong,
   startSnakes,
+  stepHockey,
   stepPong,
   stepSnakes,
 } from './arcade.js';
@@ -68,14 +71,49 @@ test('the games page keeps the marble board and adds pong and snakes', () => {
   assert.ok(html.includes('marble'));
   assert.ok(html.includes('Pong'));
   assert.ok(html.includes('Snakes'));
+  assert.ok(html.includes('Hockey'));
   assert.ok(html.includes('data-game="pong"'));
   assert.ok(html.includes('data-game="snakes"'));
+  assert.ok(html.includes('data-game="hockey"'));
   assert.ok(html.includes('Play AI'));
   assert.ok(html.includes('aria-label="Pong"'));
   assert.ok(html.includes('circle cx="548"'));
   assert.ok(html.includes('aria-label="Snakes"'));
+  assert.ok(html.includes('aria-label="Hockey"'));
   assert.ok(html.includes('#3dde7a'));
   assert.ok(html.includes('#f0c14a'));
+  assert.ok(html.includes('#7ec8ff'));
+});
+
+test('hockey stays in its half, scores a goal, and repeats a seed', () => {
+  const state = startHockey(4);
+  const other = startHockey(4);
+  assert.equal(state.puck.vx, other.puck.vx);
+  assert.equal(state.puck.vy, other.puck.vy);
+  const start = state.left.x;
+  queueHockey(state, 'left', 'x', -1);
+  stepHockey(state);
+  assert.ok(state.left.x < start);
+  state.left.x = state.w / 2 - 40;
+  queueHockey(state, 'left', 'x', 1);
+  stepHockey(state);
+  assert.ok(state.left.x <= state.w / 2 - 28);
+  state.puck.x = 8;
+  state.puck.y = state.h / 2;
+  state.puck.vx = -4;
+  state.puck.vy = 0;
+  state.left = { x: 200, y: 40 };
+  state.right = { x: state.w - 80, y: 40 };
+  const before = state.score[1];
+  stepHockey(state);
+  assert.equal(state.score[1], before + 1);
+  const prev = startHockey(2);
+  prev.puck.vy = -2;
+  const next = startHockey(2);
+  next.puck.vx = prev.puck.vx;
+  next.puck.vy = 2;
+  next.puck.y = 12;
+  assert.deepEqual(arcadeCues(prev, next), ['wall']);
 });
 
 test('pong and snakes sounds follow the hit, the point, and the ending', () => {
@@ -136,5 +174,8 @@ test('a call room is optional and a play invite names the game', () => {
   const play = parsePlayMessage('!ls play snakes abcdefghij23 invite');
   assert.equal(play.game, 'snakes');
   assert.equal(play.room, 'abcdefghij23');
+  const hockey = parsePlayMessage('!ls play hockey abcdefghij23 invite');
+  assert.equal(hockey.game, 'hockey');
+  assert.equal(hockey.room, 'abcdefghij23');
   assert.equal(parsePlayMessage('!ls play chess abcdefghij23 invite'), null);
 });

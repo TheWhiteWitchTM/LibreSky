@@ -15,10 +15,11 @@ const DIRS = [
 export const ARCADE = [
   { id: 'pong', name: 'Pong', blurb: 'First to five. The paddle only moves so fast, so the ball can get past.' },
   { id: 'snakes', name: 'Snakes', blurb: 'Two snakes, one piece of food. A wall or another snake ends that snake.' },
+  { id: 'hockey', name: 'Hockey', blurb: 'Slide the mallet in your half. First to five goals.' },
 ];
 
 export function isArcade(id) {
-  return id === 'pong' || id === 'snakes';
+  return ARCADE.some((game) => game.id === id);
 }
 
 export function arcadeTitle(id) {
@@ -70,6 +71,124 @@ export function startSnakes(seed = 1) {
     tick: 0,
   };
   placeFood(state);
+  return state;
+}
+
+const MALLET = 18;
+const PUCK = 9;
+
+export function startHockey(seed = 1) {
+  const state = {
+    id: 'hockey',
+    w: PONG_W,
+    h: PONG_H,
+    puck: { x: PONG_W / 2, y: PONG_H / 2, vx: 3.2, vy: 1.5 },
+    left: { x: 86, y: PONG_H / 2 },
+    right: { x: PONG_W - 86, y: PONG_H / 2 },
+    score: [0, 0],
+    over: false,
+    winner: '',
+    seed: seed >>> 0,
+    tick: 0,
+    ai: false,
+    held: { left: { x: 0, y: 0 }, right: { x: 0, y: 0 } },
+  };
+  const spin = nextSeed(state);
+  state.puck.vx = 3.2 * ((spin & 2) ? 1 : -1);
+  state.puck.vy = 1.5 * ((spin & 1) ? 1 : -1);
+  return state;
+}
+
+export function queueHockey(state, side, axis, value) {
+  if (!state?.held || (side !== 'left' && side !== 'right')) return state;
+  if (axis !== 'x' && axis !== 'y') return state;
+  state.held[side][axis] = value < 0 ? -1 : value > 0 ? 1 : 0;
+  return state;
+}
+
+function hitMallet(puck, mallet) {
+  const dx = puck.x - mallet.x;
+  const dy = puck.y - mallet.y;
+  const dist = Math.hypot(dx, dy) || 0.001;
+  const min = MALLET + PUCK;
+  if (dist >= min) return;
+  const nx = dx / dist;
+  const ny = dy / dist;
+  puck.x = mallet.x + nx * min;
+  puck.y = mallet.y + ny * min;
+  const dot = puck.vx * nx + puck.vy * ny;
+  if (dot < 0) {
+    puck.vx -= 2 * dot * nx;
+    puck.vy -= 2 * dot * ny;
+  }
+  puck.vx += nx * 1.1;
+  const speed = Math.hypot(puck.vx, puck.vy);
+  if (speed > 9) {
+    puck.vx = (puck.vx / speed) * 9;
+    puck.vy = (puck.vy / speed) * 9;
+  }
+}
+
+function scoreHockey(state, scorer) {
+  state.score[scorer] += 1;
+  if (state.score[scorer] >= 5) {
+    state.over = true;
+    state.winner = scorer === 0 ? 'left' : 'right';
+    state.puck.vx = 0;
+    state.puck.vy = 0;
+    return;
+  }
+  state.puck.x = state.w / 2;
+  state.puck.y = state.h / 2;
+  state.puck.vx = 3.2 * (scorer === 0 ? 1 : -1);
+  state.puck.vy = 1.4 * ((nextSeed(state) & 1) ? 1 : -1);
+}
+
+export function stepHockey(state) {
+  if (!state || state.over) return state;
+  const speed = 6;
+  const edge = MALLET + 8;
+  const mid = state.w / 2;
+  const leftHeld = state.held?.left || { x: 0, y: 0 };
+  state.left.x = clamp(state.left.x + (leftHeld.x || 0) * speed, edge, mid - 28);
+  state.left.y = clamp(state.left.y + (leftHeld.y || 0) * speed, edge, state.h - edge);
+  if (state.ai) {
+    const aimX = clamp(state.puck.x, mid + 28, state.w - edge);
+    state.right.x = clamp(state.right.x + clamp(aimX - state.right.x, -speed, speed), mid + 28, state.w - edge);
+    state.right.y = clamp(state.right.y + clamp(state.puck.y - state.right.y, -speed, speed), edge, state.h - edge);
+  } else {
+    const rightHeld = state.held?.right || { x: 0, y: 0 };
+    state.right.x = clamp(state.right.x + (rightHeld.x || 0) * speed, mid + 28, state.w - edge);
+    state.right.y = clamp(state.right.y + (rightHeld.y || 0) * speed, edge, state.h - edge);
+  }
+  state.puck.x += state.puck.vx;
+  state.puck.y += state.puck.vy;
+  if (state.puck.y <= PUCK + 2) {
+    state.puck.y = PUCK + 2;
+    state.puck.vy = Math.abs(state.puck.vy);
+  } else if (state.puck.y >= state.h - PUCK - 2) {
+    state.puck.y = state.h - PUCK - 2;
+    state.puck.vy = -Math.abs(state.puck.vy);
+  }
+  hitMallet(state.puck, state.left);
+  hitMallet(state.puck, state.right);
+  const mouthTop = state.h / 2 - 46;
+  const mouthBot = state.h / 2 + 46;
+  const inMouth = state.puck.y > mouthTop && state.puck.y < mouthBot;
+  if (state.puck.x <= PUCK) {
+    if (inMouth) scoreHockey(state, 1);
+    else {
+      state.puck.x = PUCK + 1;
+      state.puck.vx = Math.abs(state.puck.vx);
+    }
+  } else if (state.puck.x >= state.w - PUCK) {
+    if (inMouth) scoreHockey(state, 0);
+    else {
+      state.puck.x = state.w - PUCK - 1;
+      state.puck.vx = -Math.abs(state.puck.vx);
+    }
+  }
+  state.tick += 1;
   return state;
 }
 
@@ -263,9 +382,19 @@ export function arcadeCues(prev, next, role = 'host') {
     if (prev.tick !== next.tick) return ['tick'];
     return [];
   }
+  const moving = next.puck || next.ball;
+  const before = prev.puck || prev.ball;
   const scored = (prev.score?.[0] || 0) !== (next.score?.[0] || 0) || (prev.score?.[1] || 0) !== (next.score?.[1] || 0);
   if (scored) return ['score'];
-  if (signFlip(prev.ball?.vx, next.ball?.vx)) return ['hit'];
+  if (signFlip(before?.vx, moving?.vx)) return ['hit'];
+  if (next.puck || prev.puck) {
+    if (signFlip(before?.vy, moving?.vy)) {
+      const y = Number(moving?.y);
+      const height = Number(next.h) || Number(prev.h) || PONG_H;
+      if (y <= 18 || y >= height - 18) return ['wall'];
+    }
+    return [];
+  }
   if (wallBounce(prev, next)) return ['wall'];
   return [];
 }
@@ -273,7 +402,36 @@ export function arcadeCues(prev, next, role = 'host') {
 export function drawArcade(state, ctx) {
   if (!ctx || !state) return;
   if (state.id === 'snakes') drawSnakes(state, ctx);
+  else if (state.id === 'hockey') drawHockey(state, ctx);
   else drawPong(state, ctx);
+}
+
+function drawHockey(state, ctx) {
+  ctx.fillStyle = '#102033';
+  ctx.fillRect(0, 0, state.w, state.h);
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.setLineDash([8, 8]);
+  ctx.beginPath();
+  ctx.moveTo(state.w / 2, 12);
+  ctx.lineTo(state.w / 2, state.h - 12);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  const top = state.h / 2 - 46;
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.strokeRect(2, top, 10, 92);
+  ctx.strokeRect(state.w - 12, top, 10, 92);
+  ctx.fillStyle = '#f4f7fb';
+  ctx.beginPath();
+  ctx.arc(state.left.x, state.left.y, MALLET, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#3dde7a';
+  ctx.beginPath();
+  ctx.arc(state.right.x, state.right.y, MALLET, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#7ec8ff';
+  ctx.beginPath();
+  ctx.arc(state.puck.x, state.puck.y, PUCK, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 function drawPong(state, ctx) {
@@ -319,8 +477,14 @@ function snakesShot() {
   return `<svg viewBox="0 0 336 336" role="img" aria-label="Snakes"><rect width="336" height="336" fill="#102033"/>${food}${left}${right}</svg>`;
 }
 
+function hockeyShot() {
+  return '<svg viewBox="0 0 640 360" role="img" aria-label="Hockey"><rect width="640" height="360" fill="#102033"/><line x1="320" y1="18" x2="320" y2="342" stroke="rgba(255,255,255,0.35)" stroke-width="2" stroke-dasharray="8 8"/><rect x="2" y="134" width="10" height="92" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="2"/><rect x="628" y="134" width="10" height="92" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="2"/><circle cx="110" cy="180" r="18" fill="#f4f7fb"/><circle cx="520" cy="168" r="18" fill="#3dde7a"/><circle cx="360" cy="176" r="9" fill="#7ec8ff"/></svg>';
+}
+
 function arcadeShot(id) {
-  return id === 'snakes' ? snakesShot() : pongShot();
+  if (id === 'snakes') return snakesShot();
+  if (id === 'hockey') return hockeyShot();
+  return pongShot();
 }
 
 export function arcadeCardsHtml() {

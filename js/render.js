@@ -290,7 +290,7 @@ function linkCard(external) {
     return `<a class="card gif-card" href="${attr(href)}" target="_blank" rel="noopener noreferrer"><img src="${attr(animated)}" alt="${attr(external.title || 'GIF')}"></a>`;
   }
   const thumb = safeUrl(external.thumb || '');
-  return `<a class="card" href="${attr(href)}" target="_blank" rel="noopener noreferrer">${thumb ? `<img src="${attr(thumb)}" alt="" onerror="this.remove()">` : ''}<span class="card-body"><span class="domain">${escapeHtml(hostOf(href))}</span><strong>${escapeHtml(external.title || href)}</strong>${external.description ? `<span class="desc">${escapeHtml(external.description)}</span>` : ''}</span></a>`;
+  return `<a class="card card-x" href="${attr(href)}" target="_blank" rel="noopener noreferrer">${thumb ? `<img src="${attr(thumb)}" alt="" onerror="this.remove()">` : ''}<span class="card-body"><span class="domain">${escapeHtml(hostOf(href))}</span><strong>${escapeHtml(external.title || href)}</strong>${external.description ? `<span class="desc">${escapeHtml(external.description)}</span>` : ''}</span></a>`;
 }
 
 export function linkPreviewHtml(card) {
@@ -417,15 +417,21 @@ function videoFrame(embed) {
   return `--vw:${Math.round(width)};--vh:${Math.round(height)}`;
 }
 
+function videoShell(embed, node) {
+  const alt = String(embed?.alt || '').trim();
+  if (!alt || alt === 'GIF') return node;
+  return `<div class="media-row">${node}<p class="media-alt">${escapeHtml(alt)}</p></div>`;
+}
+
 function video(embed) {
   const thumb = safeUrl(embed.thumbnail || '');
   const playlist = safeUrl(embed.playlist || '');
   const frame = videoFrame(embed);
   const style = frame ? ` style="${frame}"` : '';
   if (embed?.presentation === 'gif') {
-    return `<div class="video is-gif"${style} data-playlist="${attr(playlist)}" data-alt="${attr(embed.alt || 'GIF')}">${thumb ? `<img src="${attr(thumb)}" alt="${attr(embed.alt || 'GIF')}">` : ''}<span class="note-badge">GIF</span></div>`;
+    return videoShell(embed, `<div class="video is-gif"${style} data-playlist="${attr(playlist)}" data-alt="${attr(embed.alt || 'GIF')}">${thumb ? `<img src="${attr(thumb)}" alt="${attr(embed.alt || 'GIF')}">` : ''}<span class="note-badge">GIF</span></div>`);
   }
-  return `<button type="button" class="video"${style} data-act="video" data-playlist="${attr(playlist)}" data-alt="${attr(embed.alt || '')}">${thumb ? `<img src="${attr(thumb)}" alt="${attr(embed.alt || 'Video')}">` : ''}<span class="play">Play</span></button>`;
+  return videoShell(embed, `<button type="button" class="video"${style} data-act="video" data-playlist="${attr(playlist)}" data-alt="${attr(embed.alt || '')}">${thumb ? `<img src="${attr(thumb)}" alt="${attr(embed.alt || 'Video')}">` : ''}<span class="play">Play</span></button>`);
 }
 
 function livePill(actor) {
@@ -497,12 +503,12 @@ function atHandle(actor) {
   return bareHandle(actor);
 }
 
-export function whoHtml(actor, { presence = undefined, verified = true, live = false } = {}) {
+export function whoHtml(actor, { presence = undefined, verified = true, live = false, plain = false } = {}) {
   if (!actor) return '';
   const name = displayNameOf(actor) || 'Account';
   const handle = atHandle(actor);
   const mark = verified ? marksHtml(actor) : '';
-  const at = handle ? `<span class="at">@${escapeHtml(handle)}</span>` : '';
+  const at = !plain && handle ? `<span class="at">@${escapeHtml(handle)}</span>` : '';
   const line = live && actor.did && !deletedAccount(actor) ? presenceLine(actor.did, presence) : '';
   return `<span class="who"><strong><span class="name-text">${escapeHtml(name)}</span>${mark}</strong>${at}${line}</span>`;
 }
@@ -1211,7 +1217,10 @@ function messagePreview(message) {
     return name;
   }
   const play = parsePlayMessage(message.text);
-  if (play) return play.game === 'snakes' ? 'Snakes invite' : 'Pong invite';
+  if (play) {
+    const playNames = { pong: 'Pong', snakes: 'Snakes', hockey: 'Hockey' };
+    return `${playNames[play.game] || 'Game'} invite`;
+  }
   const call = parseCallMessage(message.text);
   if (call?.kind === 'group') return call.media === 'video' ? 'Group video call' : 'Group voice call';
   if (call) return '';
@@ -1254,7 +1263,7 @@ export function convoHtml(convo, me, options = {}) {
   const remove = gone
     ? `<button type="button" class="danger mini" data-act="leave-convo" data-convo="${attr(convo.id)}">Remove</button>`
     : '';
-  const identity = gone ? `<strong>${escapeHtml(name)}</strong>` : whoHtml(other, { live: true });
+  const identity = gone ? `<strong>${escapeHtml(name)}</strong>` : whoHtml(other, { live: true, plain: true });
   return `<div class="person convo${gone ? ' gone' : ''}${unread ? ' unread' : ''}">${avatar(other.avatar, name)}<a class="person-link" href="#/messages/${encodeURIComponent(convo.id)}">${identity}<span class="handle">${escapeHtml(text).slice(0, 140)}</span></a><span class="row-actions">${pill}${request || remove}</span></div>`;
 }
 
@@ -1328,11 +1337,11 @@ export function assistantHtml(text, { id = '', kicker = 'Your account', actions 
   const buttons = actions
     ? `<div class="ai-actions"><button type="button" class="primary small" data-act="send-ai" data-ai="${attr(id)}">Send</button><button type="button" class="text-btn mini" data-act="insert-ai" data-ai="${attr(id)}">Edit</button><button type="button" class="text-btn mini" data-act="dismiss-ai" data-ai="${attr(id)}">Dismiss</button></div>`
     : '';
-  return `<div class="bubble assistant"${marker}><span class="ai-kicker">${escapeHtml(kicker)}</span><p>${richText(text)}</p>${buttons}</div>`;
+  return `<div class="bubble assistant"${marker}><span class="ai-kicker">${icon('spark')}<span>${escapeHtml(kicker)}</span></span><p>${richText(text)}</p>${buttons}</div>`;
 }
 
 function callButton(act, label, glyph, peer) {
-  return `<button type="button" class="call-btn" data-act="${act}" data-peer="${attr(peer || '')}" aria-label="${attr(label)}">${icon(glyph)}<span>${escapeHtml(label)}</span></button>`;
+  return `<button type="button" class="icon-btn call-btn" data-act="${act}" data-peer="${attr(peer || '')}" aria-label="${attr(label)}" data-tip="${attr(label)}">${icon(glyph)}</button>`;
 }
 
 function deletedAccount(actor) {
@@ -1349,7 +1358,7 @@ export function callToolsHtml(peer) {
 }
 
 export function callStartHtml() {
-  const button = (media, label, glyph) => `<button class="call-btn" type="submit" data-media="${media}" data-tip="${label} call" aria-label="${label} call">${icon(glyph)}<span>${label}</span></button>`;
+  const button = (media, label, glyph) => `<button class="icon-btn call-btn" type="submit" data-media="${media}" data-tip="${label} call" aria-label="${label} call">${icon(glyph)}</button>`;
   return `<form id="call-start" class="call-start"><input id="call-handle" placeholder="Call any handle" autocomplete="off" spellcheck="false" autocapitalize="off"><span class="call-pair">${button('audio', 'Voice', 'phone')}${button('video', 'Video', 'video')}</span></form>`;
 }
 
@@ -1362,7 +1371,7 @@ export function callConvoHtml(convo, me) {
   const unread = convoUnread(convo, me);
   const pill = unread ? `<b class="pill">${unread}</b>` : '';
   const tools = !gone && other.did ? callToolsHtml(other.did) : '';
-  const identity = gone ? `<strong>${escapeHtml(name)}</strong>` : whoHtml(other, { live: true });
+  const identity = gone ? `<strong>${escapeHtml(name)}</strong>` : whoHtml(other, { live: true, plain: true });
   const href = convo.id ? `#/messages/${encodeURIComponent(convo.id)}` : '#/messages';
   return `<div class="person call-row${gone ? ' gone' : ''}${unread ? ' unread' : ''}">${avatar(other.avatar, name)}<a class="person-link" href="${href}">${identity}<span class="handle">${escapeHtml(String(text).slice(0, 140))}</span></a><span class="row-actions">${pill}${tools}</span></div>`;
 }
@@ -1395,10 +1404,8 @@ export function chatHeaderHtml(actor) {
   if (!actor) return '';
   const name = chatTitleName(actor);
   const href = profileHash(actor);
-  const handle = atHandle(actor);
-  const at = handle ? `<a class="at" href="${attr(href)}">@${escapeHtml(handle)}</a>` : '';
   const line = actor.did && !deletedAccount(actor) ? presenceLine(actor.did) : '';
-  return `${accountIcon(actor)}<span class="chat-id"><a class="name" href="${attr(href)}">${nameMark(name, actor)}</a>${at}${line}</span>`;
+  return `${accountIcon(actor)}<span class="chat-id"><a class="name" href="${attr(href)}">${nameMark(name, actor)}</a>${line}</span>`;
 }
 
 export function hoverCardHtml(profile, self = '') {
@@ -1431,7 +1438,7 @@ export function callRequestHtml(offer) {
   const label = offer?.ringing
     ? (video ? 'Incoming video call' : 'Incoming voice call')
     : (video ? 'Video call request' : 'Voice call request');
-  const identity = whoHtml({ displayName: offer?.name || '', handle: offer?.handle || '', did: offer?.peerDid || '', verification: offer?.verification }, { live: true }) || `<strong>${escapeHtml(name)}</strong>`;
+  const identity = whoHtml({ displayName: offer?.name || '', handle: offer?.handle || '', did: offer?.peerDid || '', verification: offer?.verification }, { live: true, plain: true }) || `<strong>${escapeHtml(name)}</strong>`;
   const room = attr(offer?.room || '');
   return `<div class="person call-row request-row">${avatar(offer?.avatar, name)}<span class="person-link">${identity}<span class="handle">${label}</span></span><span class="row-actions"><button type="button" class="primary mini" data-act="call-accept" data-rkey="${attr(offer?.rkey || '')}" data-media="${attr(offer?.media || 'audio')}" data-convo="${attr(offer?.convoId || '')}" data-peer="${attr(offer?.peerDid || '')}" data-room="${room}">Accept</button><button type="button" class="danger mini" data-act="call-decline" data-rkey="${attr(offer?.rkey || '')}" data-convo="${attr(offer?.convoId || '')}" data-room="${room}">Decline</button></span></div>`;
 }

@@ -78,7 +78,7 @@ import {
 import { AI_SYSTEM, AI_TIMEOUT_MS, activeAi, aiLog, aiReady, aiSource, askAi, clearAiLog, clearLocalAi, cloudProviders, detectLocalServers, draftRewriteMessages, fitDraft, listRemoteAi, loadAi, loadLocalAi, localRuntimeName, onDesktopApp, prepareAi, providerById, removeRemoteAi, resolveAi, saveLocalAi, setActiveRemote, setAiSource, subscribeAiLog } from './ai.js';
 import { accountGone, aiTag, applyShortLinks, caretToken, caretWord, convoIsRequest, convoUnread, escapeHtml, followBackDue, followCleanupMatch, followSpam, forceStyles, fullCount, graphemeLength, groupInfo, hostOf, joinCodeFromText, latestGroupCall, liveStatusActive, liveUriAllowed, memberRole, messageSender, messagesForConvo, needsFollowBack, normalizeSentMessage, notesHaveFollowBack, omitTrailingPostLink, ownUnread, parseCallMessage, parseGameMessage, parseHash, parsePlayMessage, parseShareMessage, partitionConvos, playLine, postHash, profileHash, replyTargets, richText, shouldFollowBack, streamPlayer, styleFlags, tagFromQuery, timeAgo, toShortUrl, toggleStyle, trailingUrl, trimLink, withoutTrailingUrl } from './util.js';
 import { activeMatch, applyMove, boardView, chooseMove, describe, flipped, gameById, gameLine, gamesPageHtml, logHtml, pickSquare, promoHtml, replayGame, resultOf, startGame } from './games.js';
-import { arcadeCues, arcadeTitle, drawArcade, isArcade, queueDir, queuePong, startPong, startSnakes, stepPong, stepSnakes } from './arcade.js';
+import { arcadeCues, arcadeTitle, drawArcade, isArcade, queueDir, queueHockey, queuePong, startHockey, startPong, startSnakes, stepHockey, stepPong, stepSnakes } from './arcade.js';
 import { gifDescription, gifRecordUrl, isAnimatedGif } from './gif.js';
 import { sendMesh, startMesh, stopMesh } from './mesh.js';
 import { signalCode, signalPost } from './signal.js';
@@ -428,6 +428,7 @@ function setChrome({ title, back = true, tabs = [], nav = '', menuAct = '', menu
   });
   document.title = title === 'Home' || title === 'Discover' ? 'LibreSky' : `${title} — LibreSky`;
   paintHomeCompose(compose);
+  setPageTools('');
   if (nav !== 'search') clearSearchLead();
   measureHead();
   requestAnimationFrame(() => {
@@ -436,6 +437,20 @@ function setChrome({ title, back = true, tabs = [], nav = '', menuAct = '', menu
     syncToTop();
   });
   if (!$('tour')?.hidden) requestAnimationFrame(placeTour);
+}
+
+function setPageTools(html) {
+  const slot = $('page-tools');
+  if (!slot) return;
+  const next = html || '';
+  slot.innerHTML = next;
+  slot.hidden = !next;
+}
+
+function labelIcon(button, label) {
+  if (!button || !label) return;
+  button.setAttribute('aria-label', label);
+  button.dataset.tip = label;
 }
 
 function showSkeletons() {
@@ -1092,7 +1107,7 @@ function paintIncomingBar(offer) {
   const face = avatar(offer.avatar, offer.name || 'Someone');
   const request = offer.requested ? ' data-request="1"' : '';
   const grouped = offer.kind === 'group' ? ' data-group="1"' : '';
-  const who = whoHtml({ displayName: offer.name || '', handle: offer.handle || '', did: offer.peerDid || '', verification: offer.verification }, { live: true }) || `<strong>${escapeHtml(offer.name || 'Someone')}</strong>`;
+  const who = whoHtml({ displayName: offer.name || '', handle: offer.handle || '', did: offer.peerDid || '', verification: offer.verification }, { live: true, plain: true }) || `<strong>${escapeHtml(offer.name || 'Someone')}</strong>`;
   const verb = offer.kind === 'group' ? 'Join' : 'Accept';
   const heading = offer.kind === 'group' ? (video ? 'Group video call' : 'Group voice call') : title;
   bar.innerHTML = `${face}<span class="incoming-call-copy"><strong>${escapeHtml(heading)}</strong>${who}</span><button type="button" class="primary small" data-act="call-accept" data-rkey="${escapeHtml(offer.rkey)}" data-media="${escapeHtml(offer.media || 'audio')}" data-convo="${escapeHtml(offer.convoId)}" data-peer="${escapeHtml(offer.peerDid || '')}" data-room="${escapeHtml(offer.room || '')}"${request}${grouped}>${verb}</button><button type="button" class="danger mini" data-act="call-decline" data-rkey="${escapeHtml(offer.rkey)}" data-convo="${escapeHtml(offer.convoId)}" data-room="${escapeHtml(offer.room || '')}">Decline</button>`;
@@ -2296,12 +2311,24 @@ async function showNotifications(filter) {
   let repostArmed = false;
   let marked = false;
   let followBackOn = followBackCache.did === did && followBackCache.due === true && Date.now() - followBackCache.at < 120000;
-  const followBackBar = '<div class="toolbar" id="follow-back-bar"><button type="button" class="primary small" data-act="follow-back" disabled>Follow all back</button></div>';
+  const followTool = `<button type="button" class="icon-btn head-tool" data-act="follow-back" aria-label="Follow all back" data-tip="Follow all back" disabled>${icon('user-plus')}</button>`;
+  setPageTools(followTool);
   const setFollowBackButton = () => {
-    const button = document.querySelector('#follow-back-bar [data-act="follow-back"]');
+    if (token !== generation) return;
+    let button = document.querySelector('#page-tools [data-act="follow-back"]');
+    if (!button) {
+      setPageTools(followTool);
+      button = document.querySelector('#page-tools [data-act="follow-back"]');
+    }
     if (!button) return;
-    button.disabled = followBackBusy || !followBackOn;
+    if (followBackBusy) {
+      button.disabled = true;
+      return;
+    }
+    labelIcon(button, 'Follow all back');
+    button.disabled = !followBackOn;
   };
+  setFollowBackButton();
 
   const paint = () => {
     if (token !== generation) return;
@@ -2321,17 +2348,9 @@ async function showNotifications(filter) {
     remember();
     const nextHtml = rows || emptyHtml('No notifications', 'You are all caught up.');
     const list = $('note-list');
-    const syncFollowBar = () => {
-      const bar = view.querySelector('#follow-back-bar');
-      const host = $('note-list');
-      if (!bar && host) host.insertAdjacentHTML('beforebegin', followBackBar);
-    };
-    if (!list || !view.contains(list)) view.innerHTML = `${followBackBar}<div id="note-list">${nextHtml}</div>`;
-    else if (list.innerHTML !== nextHtml) {
-      syncFollowBar();
-      list.innerHTML = nextHtml;
-    } else {
-      syncFollowBar();
+    if (!list || !view.contains(list)) view.innerHTML = `<div id="note-list">${nextHtml}</div>`;
+    else if (list.innerHTML !== nextHtml) list.innerHTML = nextHtml;
+    else {
       setFollowBackButton();
       showPresence(view);
       return;
@@ -2827,10 +2846,11 @@ function groupOwner(convo, info) {
 
 function groupToolsHtml(convo, info) {
   const id = escapeHtml(convo?.id || '');
+  const btn = (act, label, glyph, extra = '') => `<button type="button" class="icon-btn${extra}" data-act="${act}" data-convo="${id}" aria-label="${escapeHtml(label)}" data-tip="${escapeHtml(label)}">${icon(glyph)}</button>`;
   const owner = groupOwner(convo, info)
-    ? `<button type="button" class="text-btn" data-act="group-rename" data-convo="${id}">Rename</button><button type="button" class="text-btn" data-act="group-link" data-convo="${id}">Join link</button><button type="button" class="text-btn" data-act="group-requests" data-convo="${id}">Requests</button>`
+    ? `${btn('group-rename', 'Rename', 'pencil')}${btn('group-link', 'Join link', 'link')}${btn('group-requests', 'Requests', 'bell')}`
     : '';
-  return `<div class="toolbar group-bar"><button type="button" class="text-btn" data-act="group-audio" data-convo="${id}">Voice</button><button type="button" class="text-btn" data-act="group-video" data-convo="${id}">Video</button><button type="button" class="text-btn" data-act="group-members" data-convo="${id}">Members</button><button type="button" class="text-btn" data-act="group-add" data-convo="${id}">Add people</button>${owner}<button type="button" class="danger mini" data-act="leave-convo" data-leave="group" data-convo="${id}">Leave</button></div>`;
+  return `<div class="icon-bar group-bar">${btn('group-audio', 'Voice', 'phone')}${btn('group-video', 'Video', 'video')}${btn('group-members', 'Members', 'users')}${btn('group-add', 'Add people', 'user-plus')}${owner}<button type="button" class="icon-btn danger-tool" data-act="leave-convo" data-leave="group" data-convo="${id}" aria-label="Leave" data-tip="Leave">${icon('close')}</button></div>`;
 }
 
 function clearChatCallChrome() {
@@ -3185,7 +3205,8 @@ async function showMessages(convoId) {
       });
       const rows = main.map((convo) => convoHtml(convo, mine)).join('');
       const entry = requestEntryHtml(waiting || reportedChat, people);
-      $('view').innerHTML = `<div class="toolbar"><form id="new-chat" class="new-chat"><input id="new-chat-handle" placeholder="Enter a handle" aria-label="Handle" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="253"><button class="primary small" type="submit">New chat</button></form><button type="button" class="text-btn" data-act="new-group">New group</button><button type="button" class="text-btn" data-act="chat-read">Mark all as read</button><button type="button" class="danger" data-act="chat-cleanup">Remove deleted accounts</button></div>${entry}${rows || emptyHtml('No messages', 'Enter a handle, then press New chat. New group starts a chat with several people.')}`;
+      setPageTools(`<button type="button" class="icon-btn head-tool" data-act="new-group" aria-label="New group" data-tip="New group">${icon('users')}</button><button type="button" class="icon-btn head-tool" data-act="chat-read" aria-label="Mark all as read" data-tip="Mark all as read">${icon('checks')}</button><button type="button" class="icon-btn head-tool danger-tool" data-act="chat-cleanup" aria-label="Remove deleted accounts" data-tip="Remove deleted accounts">${icon('trash')}</button>`);
+      $('view').innerHTML = `<div class="toolbar"><form id="new-chat" class="new-chat"><input id="new-chat-handle" placeholder="Enter a handle" aria-label="Handle" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="253"><button class="primary small" type="submit">New chat</button></form></div>${entry}${rows || emptyHtml('No messages', 'Enter a handle, then press New chat. New group, mark all as read, and remove deleted accounts are in the header.')}`;
       showPresence($('view'));
       refreshBadge();
       return;
@@ -3249,7 +3270,8 @@ async function showMessages(convoId) {
     const bubbles = messages.map((message) => messageHtml(message, myDid(), options)).join('');
     const emptyChat = bubbles ? '' : `<p class="dim ai-empty">${requested ? 'Bluesky did not send the text of this request. Accept it to keep the chat, or delete it.' : 'No messages in this chat yet.'}</p>`;
     const groupBar = group ? groupToolsHtml({ ...convo, members }, group) : '';
-    $('view').innerHTML = `<section class="chat-thread">${requestBar}${groupBar}<div class="messages">${bubbles}${emptyChat}</div><form class="reply-bar" id="chat-form" data-peer="${escapeHtml(peerDid)}" data-convo="${escapeHtml(convoId)}">${chatPlus}<div class="composer-field chat-field"><pre class="field-highlight" id="chat-highlight" aria-hidden="true"></pre><textarea id="chat-text" rows="1" maxlength="1000" placeholder="Message" autocomplete="off" spellcheck="true"></textarea></div><span class="chat-send">${chatMic}<span class="tip-wrap" data-tip="Shift+Enter sends"><button class="primary small" type="submit" aria-keyshortcuts="Shift+Enter" data-tip="Shift+Enter sends">Send</button></span></span>${chatTools}</form></section>`;
+    if (!group && peerDid) setPageTools(callToolsHtml(peerDid));
+    $('view').innerHTML = `<section class="chat-thread">${requestBar}${groupBar}<div class="messages">${bubbles}${emptyChat}</div><form class="reply-bar" id="chat-form" data-peer="${escapeHtml(peerDid)}" data-convo="${escapeHtml(convoId)}">${chatPlus}<div class="composer-field chat-field"><pre class="field-highlight" id="chat-highlight" aria-hidden="true"></pre><textarea id="chat-text" rows="1" maxlength="1000" placeholder="Message" autocomplete="off" spellcheck="true"></textarea></div><span class="chat-send">${chatMic}<span class="tip-wrap" data-tip="Shift+Enter sends"><button class="primary icon-btn send-btn" type="submit" aria-label="Send" aria-keyshortcuts="Shift+Enter" data-tip="Send">${icon('send')}</button></span></span>${chatTools}</form></section>`;
     paintIncomingShare(messages, peerDid, convoId);
     paintIncomingCall(messages, peerDid, convoId);
     paintGameChat(messages, peerDid, convoId, false);
@@ -3684,10 +3706,9 @@ function finishProfile(profile, token, html, action) {
 
 function articlesBody(profile) {
   const own = signedIn() && profile.did === myDid();
-  const bar = own ? '<div class="toolbar"><button type="button" class="text-btn" data-act="new-article">New article</button></div>' : '';
   const cards = (profileShelf.articles || []).map((article) => articleCardHtml(article, { did: profile.did, actor: profile.handle })).join('');
-  const blank = cards ? '' : emptyHtml('No articles', own ? 'Write one with New article. Other LibreSky profiles can read it.' : 'Nothing in this tab yet.');
-  return `${bar}${cards}${blank}`;
+  const blank = cards ? '' : emptyHtml('No articles', own ? 'Use New article in the header. Other LibreSky profiles can read it.' : 'Nothing in this tab yet.');
+  return `${cards}${blank}`;
 }
 
 async function highlightsBody(profile, token) {
@@ -3720,7 +3741,12 @@ async function showArticles() {
   }
   const actor = me.profile?.handle || myDid();
   if (!actor) return requireSignIn();
-  return showProfile(actor, 'articles', 'articles');
+  const before = generation;
+  await showProfile(actor, 'articles', 'articles');
+  if (generation !== before + 1 || parseHash()[0] !== 'articles') return;
+  if (shownProfile?.did === myDid()) {
+    setPageTools(`<button type="button" class="icon-btn head-tool" data-act="new-article" aria-label="New article" data-tip="New article">${icon('pencil')}</button>`);
+  }
 }
 
 async function showProfile(actor, tab, nav = 'profile') {
@@ -6528,7 +6554,7 @@ function showAi() {
   }).join('');
   const empty = turns
     ? ''
-    : `<p class="dim ai-empty">Ask ${AI_NAME} anything. Free, a remote AI, and Local sit under the box. @ai and @si in a chat use that same choice and stay on your screen.</p>`;
+    : `<div class="ai-hello">${icon('spark')}<p>Ask ${AI_NAME} anything. Free, a remote AI, and Local sit under the box. @ai and @si in a chat use that same choice and stay on your screen.</p></div>`;
   $('view').innerHTML = `<section class="ai-chat">
       <div class="messages ai-thread">${empty}${turns}</div>
       <form class="ai-composer" id="ai-ask">
@@ -6538,9 +6564,9 @@ function showAi() {
             <button type="button" class="ai-model-btn" data-act="ai-models" aria-haspopup="menu" aria-expanded="false" aria-controls="ai-model-pop"><span>${escapeHtml(aiChoiceLabel())}</span><span class="ai-chev" aria-hidden="true"></span></button>
             <div id="ai-model-pop" class="ai-model-pop" role="menu" hidden>${aiModelChoicesHtml()}</div>
           </div>
-          <span class="tip-wrap" data-tip="Shift+Enter asks"><button class="primary small" type="submit" aria-keyshortcuts="Shift+Enter" data-tip="Shift+Enter asks"${waiting ? ' disabled' : ''}>Ask</button></span>
+          <span class="tip-wrap" data-tip="Shift+Enter asks"><button class="primary icon-btn send-btn" type="submit" aria-label="Ask" aria-keyshortcuts="Shift+Enter" data-tip="Ask"${waiting ? ' disabled' : ''}>${icon('send')}</button></span>
         </div>
-        <p class="chat-hint"><span class="chat-hint-keys">Shift+Enter asks. Enter adds a line. Tab completes.</span><span class="chat-hint-touch">Enter adds a line. Tap Ask.</span></p>
+        <p class="chat-hint"><span class="chat-hint-keys">Shift+Enter asks. Enter adds a line. Tab completes.</span><span class="chat-hint-touch">Enter adds a line. Tap the arrow.</span></p>
       </form>
     </section>`;
   const area = $('ai-text');
@@ -6822,10 +6848,7 @@ function sideHtml() {
 function gameControls() {
   if (!gameMatch || gameMatch.mode === 'pick') return '';
   if (gameMatch.mode === 'net' && !gameMatch.accepted && !gameMatch.declined) return '<p class="dim">The board waits until they accept.</p>';
-  if (gameOver()) {
-    if (gameMatch.mode === 'ai') return '<button type="button" class="primary small" data-act="game-again">Play again</button>';
-    return '';
-  }
+  if (gameOver()) return '<button type="button" class="primary small" data-act="game-again">Play again</button>';
   const answer = gameMatch.drawFrom === 'them'
     ? '<button type="button" class="primary small" data-act="game-draw-yes">Accept draw</button><button type="button" class="text-btn" data-act="game-draw-no">Decline</button>'
     : '';
@@ -6835,7 +6858,7 @@ function gameControls() {
 
 function personRow(row) {
   const pressed = gameMatch.picked === row.convoId ? 'true' : 'false';
-  const who = whoHtml({ displayName: row.name, handle: row.handle, did: row.did, verification: row.verification }, { live: true });
+  const who = whoHtml({ displayName: row.name, handle: row.handle, did: row.did, verification: row.verification }, { live: true, plain: true });
   return `<button type="button" class="person" data-act="game-pick" data-convo="${escapeHtml(row.convoId)}" aria-pressed="${pressed}">${avatar(row.avatar, row.name)}<span class="person-link">${who}</span><span class="dim">${row.kind}</span></button>`;
 }
 
@@ -6881,10 +6904,15 @@ function playHtml() {
       handle: gameMatch.peerHandle || '',
       did: gameMatch.peerDid,
       verification: gameMatch.peerVerification,
-    }, { live: true })
+    }, { live: true, plain: true })
     : '';
   const facing = opponent ? `<div class="game-opponent">${opponent}</div>` : '';
   return `<div class="game-play"><div class="game-board">${promo}${board}</div><aside class="game-panel">${facing}<p class="game-status">${escapeHtml(statusLine())}</p>${side ? `<p class="dim game-you">You play ${escapeHtml(side)}</p>` : ''}${sideHtml()}${logHtml(gameMatch.state)}<div class="game-foot">${gameControls()}</div></aside></div>`;
+}
+
+function gameChromeHead(name, full) {
+  const fullLabel = full ? 'Exit full screen' : 'Full screen';
+  return `<div class="game-head"><h2 id="game-title">${escapeHtml(name)}</h2><div class="game-head-actions"><button type="button" class="icon-btn" data-act="game-full" aria-label="${escapeHtml(fullLabel)}" data-tip="${escapeHtml(fullLabel)}">${icon('expand')}</button><button type="button" class="icon-btn" data-act="game-close" aria-label="Close" data-tip="Close">${icon('close')}</button></div></div>`;
 }
 
 function paintMatch() {
@@ -6892,7 +6920,7 @@ function paintMatch() {
   if (!stage || !gameMatch) return;
   const full = $('game')?.classList.contains('is-full');
   const name = gameById(gameMatch.game).name;
-  stage.innerHTML = `<div class="game-head"><h2 id="game-title">${escapeHtml(name)}</h2><div class="game-head-actions"><button type="button" class="text-btn" data-act="game-full">${full ? 'Exit full screen' : 'Full screen'}</button><button type="button" class="text-btn" data-act="game-close">Close</button></div></div>${gameMatch.mode === 'pick' ? pickerHtml() : playHtml()}`;
+  stage.innerHTML = `${gameChromeHead(name, full)}${gameMatch.mode === 'pick' ? pickerHtml() : playHtml()}`;
   if (gameMatch.mode === 'pick' || gameMatch.mode === 'net') showPresence(stage);
   paintGameChrome();
 }
@@ -7213,7 +7241,31 @@ async function answerDraw(yes) {
 }
 
 function rematch() {
-  if (!gameMatch || gameMatch.mode !== 'ai') return;
+  if (!gameMatch || gameMatch.mode === 'pick') return;
+  if (gameMatch.mode === 'net') {
+    const convoId = gameMatch.convoId;
+    const game = gameMatch.game;
+    const you = gameMatch.you;
+    const rkey = gameRkey();
+    gameMatch.state = startGame(game);
+    gameMatch.rkey = rkey;
+    gameMatch.resigned = '';
+    gameMatch.drawAgreed = false;
+    gameMatch.drawFrom = '';
+    gameMatch.declined = false;
+    gameMatch.thinking = false;
+    gameMatch.accepted = false;
+    gameMatch.selected = -1;
+    gameMatch.prefix = [];
+    gameMatch.promos = null;
+    gameMatch.seq = ++gameSeq;
+    paintMatch();
+    armGamePoll();
+    api.sendMessage(convoId, gameLine(rkey, game, 'invite', you)).catch((error) => {
+      showError(error?.message || 'Could not offer a rematch.');
+    });
+    return;
+  }
   gameMatch.state = startGame(gameMatch.game);
   gameMatch.resigned = '';
   gameMatch.drawAgreed = false;
@@ -7627,6 +7679,7 @@ function releaseArcadeHold() {
   arcadeKeys.clear();
   arcadeButtons.clear();
   if (arcade?.state?.id === 'pong') arcadePress('stop');
+  if (arcade?.state?.id === 'hockey') hockeyPress();
 }
 
 function stopArcade() {
@@ -7640,7 +7693,9 @@ function stopArcade() {
 }
 
 function arcadeState(id, seed) {
-  return id === 'snakes' ? startSnakes(seed) : startPong(seed);
+  if (id === 'snakes') return startSnakes(seed);
+  if (id === 'hockey') return startHockey(seed);
+  return startPong(seed);
 }
 
 function arcadeStatus() {
@@ -7648,7 +7703,7 @@ function arcadeStatus() {
   if (arcade.mode === 'wait') return 'Waiting for the host…';
   const state = arcade.state;
   if (!state) return '';
-  if (state.id === 'pong') {
+  if (state.id === 'pong' || state.id === 'hockey') {
     if (state.over) return (arcade.role === 'guest' ? state.winner === 'right' : state.winner === 'left') ? 'You win' : 'They win';
     return `${state.score[0]} – ${state.score[1]}`;
   }
@@ -7660,12 +7715,17 @@ function arcadeStatus() {
   return state.id === 'snakes' ? 'Eat the food. Do not hit a wall or a snake.' : 'First to five.';
 }
 
+function padDir(dir, label, turn) {
+  const glyph = icon('back').replace('class="ico"', `class="ico" style="transform:rotate(${turn})"`);
+  return `<button type="button" class="icon-btn" data-act="arcade-dir" data-dir="${dir}" aria-label="${label}" data-tip="${label}">${glyph}</button>`;
+}
+
 function arcadePad() {
   if (!arcade?.state) return '';
   if (arcade.state.id === 'pong') {
-    return '<div class="arcade-pad"><button type="button" data-act="arcade-dir" data-dir="up">Up</button><button type="button" data-act="arcade-dir" data-dir="down">Down</button><button type="button" data-act="arcade-dir" data-dir="stop">Stop</button></div>';
+    return `<div class="arcade-pad">${padDir('up', 'Up', '-90deg')}${padDir('down', 'Down', '90deg')}<button type="button" class="icon-btn" data-act="arcade-dir" data-dir="stop" aria-label="Stop" data-tip="Stop">${icon('stop')}</button></div>`;
   }
-  return '<div class="arcade-pad"><button type="button" data-act="arcade-dir" data-dir="up">Up</button><button type="button" data-act="arcade-dir" data-dir="left">Left</button><button type="button" data-act="arcade-dir" data-dir="down">Down</button><button type="button" data-act="arcade-dir" data-dir="right">Right</button></div>';
+  return `<div class="arcade-pad">${padDir('up', 'Up', '-90deg')}${padDir('left', 'Left', '0deg')}${padDir('down', 'Down', '90deg')}${padDir('right', 'Right', '180deg')}</div>`;
 }
 
 function paintArcade() {
@@ -7673,8 +7733,13 @@ function paintArcade() {
   if (!stage || !arcade) return;
   arcadeButtons.clear();
   if (arcade.state?.id === 'pong') arcadePress(pongDir());
+  if (arcade.state?.id === 'hockey') hockeyPress();
+  if (arcade.state?.over) arcade.paintedOver = true;
   const full = $('game')?.classList.contains('is-full');
   const name = arcadeTitle(arcade.game || arcade.state?.id || 'pong');
+  const again = arcade.state?.over && arcade.mode !== 'pick' && arcade.mode !== 'wait'
+    ? '<div class="game-foot"><button type="button" class="primary small" data-act="arcade-again">Play again</button></div>'
+    : '';
   const room = arcade.room ? `<p class="dim">Room ${escapeHtml(arcade.room)}</p>` : '';
   let people = '';
   if (arcade.mode === 'pick') {
@@ -7686,7 +7751,7 @@ function paintArcade() {
   }
   const width = arcade.state?.w || 640;
   const height = arcade.state?.h || 360;
-  stage.innerHTML = `<div class="game-head"><h2 id="game-title">${escapeHtml(name)}</h2><div class="game-head-actions"><button type="button" class="text-btn" data-act="game-full">${full ? 'Exit full screen' : 'Full screen'}</button><button type="button" class="text-btn" data-act="game-close">Close</button></div></div><div class="game-play"><canvas class="arcade-canvas" id="arcade-canvas" width="${width}" height="${height}"></canvas><aside class="game-panel"><p class="game-status" id="arcade-status">${escapeHtml(arcadeStatus())}</p>${room}${arcadePad()}${people}</aside></div>`;
+  stage.innerHTML = `${gameChromeHead(name, full)}<div class="game-play"><canvas class="arcade-canvas" id="arcade-canvas" width="${width}" height="${height}"></canvas><aside class="game-panel"><p class="game-status" id="arcade-status">${escapeHtml(arcadeStatus())}</p>${room}${arcadePad()}${again}${people}</aside></div>`;
   const canvas = stage.querySelector('#arcade-canvas');
   if (canvas && arcade.state) drawArcade(arcade.state, canvas.getContext('2d'));
 }
@@ -7707,6 +7772,16 @@ function arcadeCueState(state) {
       winner: state.winner || '',
       tick: state.tick || 0,
       snakes: (state.snakes || []).map((snake) => ({ alive: Boolean(snake.alive), length: snake.body?.length || 0 })),
+    };
+  }
+  if (state.id === 'hockey') {
+    return {
+      id: 'hockey',
+      over: Boolean(state.over),
+      winner: state.winner || '',
+      h: state.h,
+      score: [state.score?.[0] || 0, state.score?.[1] || 0],
+      puck: { y: state.puck?.y, vx: state.puck?.vx, vy: state.puck?.vy },
     };
   }
   return {
@@ -7732,11 +7807,18 @@ function runArcade() {
     if (arcade.role !== 'guest' && !arcade.state.over) {
       const before = arcadeCueState(arcade.state);
       if (arcade.state.id === 'pong') stepPong(arcade.state);
+      else if (arcade.state.id === 'hockey') stepHockey(arcade.state);
       else stepSnakes(arcade.state, { ai: arcade.role === 'ai' });
       hearArcade(before, arcadeCueState(arcade.state));
-      if (arcade.role === 'host' && arcade.usesMesh && arcade.state.tick % (arcade.state.id === 'pong' ? 2 : 1) === 0) {
+      const paced = arcade.state.id === 'pong' || arcade.state.id === 'hockey';
+      if (arcade.role === 'host' && arcade.usesMesh && arcade.state.tick % (paced ? 2 : 1) === 0) {
         sendMesh(JSON.stringify({ t: 'st', s: arcade.state }));
       }
+    }
+    if (arcade.state?.over && !arcade.paintedOver) {
+      arcade.paintedOver = true;
+      paintArcade();
+      return;
     }
     drawArcadeNow();
   }, pace);
@@ -7749,18 +7831,29 @@ function onArcadeData(raw) {
   if (!message) return;
   if (arcade.role === 'guest' && message.t === 'st' && message.s?.id) {
     const first = arcade.mode === 'wait';
+    const wasOver = Boolean(arcade.state?.over);
     const before = arcadeCueState(arcade.state);
     arcade.state = message.s;
     arcade.game = message.s.id;
     arcade.mode = 'play';
+    const nowOver = Boolean(arcade.state.over);
     if (!first) hearArcade(before, arcadeCueState(arcade.state));
-    if (first) paintArcade();
-    else drawArcadeNow();
+    if (first || wasOver !== nowOver) {
+      arcade.paintedOver = nowOver;
+      paintArcade();
+    } else drawArcadeNow();
+    return;
+  }
+  if (arcade.role === 'host' && message.t === 'again') {
+    if (arcade.state?.over) restartArcade();
     return;
   }
   if (arcade.role === 'host' && message.t === 'in' && arcade.state) {
     if (arcade.state.id === 'pong') queuePong(arcade.state, 'right', Number(message.pad) || 0);
-    else queueDir(arcade.state.snakes[1], Number(message.dir));
+    else if (arcade.state.id === 'hockey') {
+      queueHockey(arcade.state, 'right', 'x', Number(message.x) || 0);
+      queueHockey(arcade.state, 'right', 'y', Number(message.y) || 0);
+    } else queueDir(arcade.state.snakes[1], Number(message.dir));
   }
 }
 
@@ -7770,6 +7863,42 @@ function pongDir() {
   if (up && !down) return 'up';
   if (down && !up) return 'down';
   return 'stop';
+}
+
+function hockeyAxes() {
+  const up = arcadeKeys.has('up') || arcadeButtons.has('up');
+  const down = arcadeKeys.has('down') || arcadeButtons.has('down');
+  const left = arcadeKeys.has('left') || arcadeButtons.has('left');
+  const right = arcadeKeys.has('right') || arcadeButtons.has('right');
+  return {
+    x: left && !right ? -1 : right && !left ? 1 : 0,
+    y: up && !down ? -1 : down && !up ? 1 : 0,
+  };
+}
+
+function hockeyPress() {
+  if (!arcade?.state || arcade.state.id !== 'hockey' || arcade.mode === 'wait') return;
+  const guest = arcade.role === 'guest';
+  const side = guest ? 'right' : 'left';
+  const axes = hockeyAxes();
+  queueHockey(arcade.state, side, 'x', axes.x);
+  queueHockey(arcade.state, side, 'y', axes.y);
+  if (guest && arcade.usesMesh) sendMesh(JSON.stringify({ t: 'in', x: axes.x, y: axes.y }));
+}
+
+function restartArcade() {
+  if (!arcade) return;
+  if (arcade.role === 'guest') {
+    if (arcade.usesMesh) sendMesh(JSON.stringify({ t: 'again' }));
+    return;
+  }
+  const next = arcadeState(arcade.game || arcade.state?.id, (Date.now() % 100000) + 1);
+  if (arcade.role === 'ai') next.ai = true;
+  arcade.state = next;
+  arcade.mode = 'play';
+  arcade.paintedOver = false;
+  if (arcade.usesMesh) sendMesh(JSON.stringify({ t: 'st', s: arcade.state }));
+  paintArcade();
 }
 
 function arcadePress(dir) {
@@ -7808,6 +7937,7 @@ async function openArcade(gameId, role, extra = {}) {
     people: null,
     picked: '',
     ...extra,
+    paintedOver: false,
   };
   if (role === 'guest') arcade.state = null;
   paintArcade();
@@ -7857,7 +7987,7 @@ async function joinArcadeRoom(code, gameId) {
       onData: (_id, body) => onArcadeData(body),
       onPeers: (peers) => {
         if (!arcade || arcade.game) return;
-        const named = (peers || []).find((peer) => peer.name === 'pong' || peer.name === 'snakes');
+        const named = (peers || []).find((peer) => isArcade(peer.name));
         if (named) arcade.game = named.name;
       },
     });
@@ -7954,9 +8084,10 @@ function handleGameAct(act, node) {
   }
   if (act === 'arcade-push') return pushArcade();
   if (act === 'arcade-dir') {
-    if (arcade?.state?.id === 'pong') return undefined;
+    if (arcade?.state?.id === 'pong' || arcade?.state?.id === 'hockey') return undefined;
     return arcadePress(node?.dataset.dir || '');
   }
+  if (act === 'arcade-again') return restartArcade();
   if (act === 'game-again') return rematch();
   if (act === 'game-open') return openSavedGame(node?.dataset.convo || '', node?.dataset.rkey || '');
   if (act === 'game-close') $('game')?.close();
@@ -8809,6 +8940,7 @@ function route(options = {}) {
   if (a === 'c' && b) return showCallLink(b);
   if (a === 'calls') return showCalls();
   if (a === 'games') return showGames();
+  if (a === 'articles' && b === 'new') return openNewArticle();
   if (a === 'articles') return showArticles();
   if (a === 'bookmarks') return showBookmarks();
   if (a === 'feeds') return showFeeds();
@@ -10197,6 +10329,7 @@ function openMoreMenu(anchor) {
     { id: 'go-bookmarks', label: 'Bookmarks' },
     { id: 'go-calls', label: 'Calls' },
     { id: 'go-ai', label: 'AI Assist' },
+    { id: 'go-article', label: 'New article' },
   ];
   toggleMenu(anchor, [...overflow, ...MORE_LINKS]);
 }
@@ -11497,7 +11630,7 @@ async function followAllBack(button) {
   followBackBusy = true;
   if (button) {
     button.disabled = true;
-    button.textContent = 'Checking…';
+    labelIcon(button, 'Checking…');
   }
   let followed = 0;
   let removed = 0;
@@ -11516,7 +11649,7 @@ async function followAllBack(button) {
         /* that extra follow stays until the next run */
       }
     }
-    if (button?.isConnected) button.textContent = 'Following…';
+    if (button?.isConnected) labelIcon(button, 'Following…');
     for (let page = 0; page < 30 && followed < 80 && !limited; page += 1) {
       const data = await api.getFollowers(myDid(), cursor);
       const ids = (data.followers || []).map((actor) => actor?.did || '').filter(Boolean);
@@ -11565,10 +11698,10 @@ async function followAllBack(button) {
     showError(error.message);
   } finally {
     followBackBusy = false;
-    const live = document.querySelector('#follow-back-bar [data-act="follow-back"]');
+    const live = document.querySelector('#page-tools [data-act="follow-back"]');
     if (live) {
+      labelIcon(live, 'Follow all back');
       live.disabled = followBackCache.did === myDid() ? !followBackCache.due : true;
-      live.textContent = 'Follow all back';
     }
   }
 }
@@ -13181,10 +13314,18 @@ function applyMarkdown(area, kind) {
   prefixLines(area, kind === 'quote' ? '> ' : '- ');
 }
 
+async function openNewArticle() {
+  if ($('article-edit')?.open) return;
+  await showArticles();
+  if (parseHash()[0] !== 'articles' || !signedIn()) return;
+  openArticleEditor();
+}
+
 async function openArticleEditor(uri) {
   if (!signedIn()) return requireSignIn();
   const dialog = $('article-edit');
   if (!dialog) return;
+  if (!uri && dialog.open && !dialog._uri) return;
   dialog._uri = '';
   dialog._createdAt = '';
   dialog._shareConfig = !uri;
@@ -13449,6 +13590,14 @@ async function onMenu(event) {
     return;
   }
   if (id === 'go-ai') return void (location.hash = '#/ai');
+  if (id === 'go-article') {
+    if (location.hash === '#/articles/new') {
+      if (!$('article-edit')?.open) openNewArticle();
+      return;
+    }
+    location.hash = '#/articles/new';
+    return;
+  }
   if (id === 'add-account') return addAccount();
   if (id.startsWith('switch-account:')) return switchAccount(id.slice('switch-account:'.length));
   if (id === 'signout-go') return signOut();
@@ -13656,7 +13805,7 @@ function paintSendChatList() {
     ? `<button type="button" class="person send-chat-row" data-act="send-chat-handle" data-handle="${escapeHtml(handle)}">${avatar('', handle)}<span class="person-link"><strong>@${escapeHtml(handle)}</strong><span class="handle">Send to this handle</span></span></button>`
     : '';
   const rows = people.map((row) => {
-    const who = whoHtml({ displayName: row.name, handle: row.handle, did: row.other.did, verification: row.other.verification }, { live: true });
+    const who = whoHtml({ displayName: row.name, handle: row.handle, did: row.other.did, verification: row.other.verification }, { live: true, plain: true });
     const extra = row.handle ? '' : '<span class="handle">Chat</span>';
     return `<button type="button" class="person send-chat-row" data-act="send-chat-to" data-convo="${escapeHtml(row.convo.id)}">${avatar(row.other.avatar, row.name)}<span class="person-link">${who}${extra}</span></button>`;
   }).join('');
@@ -14899,21 +15048,30 @@ function bind() {
       arcadePress(pongDir());
       return;
     }
+    if (arcade.state?.id === 'hockey') {
+      arcadeKeys.add(dir);
+      hockeyPress();
+      return;
+    }
     arcadePress(dir);
   });
   document.addEventListener('keyup', (event) => {
-    if (arcade?.state?.id !== 'pong') return;
+    const id = arcade?.state?.id;
+    if (id !== 'pong' && id !== 'hockey') return;
     const dir = arcadeKey(event.key);
-    if (dir !== 'up' && dir !== 'down') return;
-    if (!arcadeKeys.has(dir)) return;
+    if (!dir || !arcadeKeys.has(dir)) return;
+    if (id === 'pong' && dir !== 'up' && dir !== 'down') return;
     arcadeKeys.delete(dir);
-    arcadePress(pongDir());
+    if (id === 'hockey') hockeyPress();
+    else arcadePress(pongDir());
   });
   document.addEventListener('pointerdown', (event) => {
     const button = event.target.closest?.('[data-act="arcade-dir"]');
-    if (!button || arcade?.state?.id !== 'pong' || !$('game')?.open) return;
+    const id = arcade?.state?.id;
+    if (!button || (id !== 'pong' && id !== 'hockey') || !$('game')?.open) return;
     const dir = button.dataset.dir || '';
-    if (dir !== 'up' && dir !== 'down' && dir !== 'stop') return;
+    const allowed = id === 'pong' ? ['up', 'down', 'stop'] : ['up', 'down', 'left', 'right'];
+    if (!allowed.includes(dir)) return;
     event.preventDefault();
     try { button.setPointerCapture(event.pointerId); } catch { /* the button can leave the page */ }
     if (dir === 'stop') {
@@ -14923,15 +15081,18 @@ function bind() {
       return;
     }
     arcadeButtons.add(dir);
-    arcadePress(pongDir());
+    if (id === 'hockey') hockeyPress();
+    else arcadePress(pongDir());
   });
   const releaseArcadeButton = (event) => {
     const button = event.target.closest?.('[data-act="arcade-dir"]');
-    if (!button || arcade?.state?.id !== 'pong') return;
+    const id = arcade?.state?.id;
+    if (!button || (id !== 'pong' && id !== 'hockey')) return;
     const dir = button.dataset.dir || '';
-    if (dir !== 'up' && dir !== 'down' || !arcadeButtons.has(dir)) return;
+    if (!arcadeButtons.has(dir)) return;
     arcadeButtons.delete(dir);
-    arcadePress(pongDir());
+    if (id === 'hockey') hockeyPress();
+    else arcadePress(pongDir());
   };
   document.addEventListener('pointerup', releaseArcadeButton);
   document.addEventListener('pointercancel', releaseArcadeButton);

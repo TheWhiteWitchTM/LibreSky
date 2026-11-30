@@ -4,6 +4,15 @@ This is the record of the release candidate you can [open today](https://libresk
 
 Dates follow the days the work landed in the repository. The next pass is due after a random gap of three to five days. This file is the record. The app is the source of truth. A longer tour lives in the [README](README.md).
 
+## 30 November 2026
+
+- Page actions sit in the header as icons. Messages puts New group, Mark all as read, and Remove deleted accounts there. Notifications puts Follow all back there. A chat puts voice and video there. A group chat keeps its actions as an icon row. Hover a button to read it.
+- Articles in the left column opens a new article. On a phone, New article is in More.
+- A video with a description sits on the left and the description sits on the right. A link card does the same with its picture. A very narrow screen stacks them.
+- Chats, calls, and the call bar show the name. The @handle is left off those rows, and “Not on LibreSky” is left off with it.
+- AI Assist opens on a quiet page. The answer uses the width of the column. Ask and Send are round icons.
+- Games adds Hockey, a two-player match in the same family as Pong and Snakes. A finished game, including a game you lost, has Play again.
+
 ## 22 November 2026
 
 - A voice or video call rings through the server when the chat line is late. The room keeps the offer until the other browser can read it, and a missed note is tried again.
