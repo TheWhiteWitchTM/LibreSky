@@ -25,7 +25,7 @@ assert.doesNotMatch(shellCss, /\.card img\s*\{[^}]*max-height:\s*180px/);
 assert.match(shellCss, /\.card img\s*\{[^}]*height:\s*auto/);
 assert.match(shellHtml, /<dialog id="login" hidden>/);
 assert.match(shellHtml, /app\.css\?v=20261130c/);
-assert.match(shellHtml, /app\.js\?v=20261130c/);
+assert.match(shellHtml, /app\.js\?v=20261130d/);
 assert.match(shellCss, /a\.card\.is-side > img,\s*a\.card\.is-side > \.card-shot \{\s*order:\s*1;/);
 assert.match(shellCss, /a\.card\.is-side \.card-body \{ order: 2;/);
 assert.match(shellCss, /\.media-row \.video \{\s*order:\s*1;/);
@@ -1245,6 +1245,8 @@ assert.match(await readFile(path.join(root, 'js/ai.js'), 'utf8'), /libresky\.loc
 assert.match(await readFile(path.join(root, 'desktop/main.cjs'), 'utf8'), /\/local-ai\//);
 assert.match(index, /id="head-support"/);
 assert.match(appSource, /callStartHtml\(\)/);
+assert.match(appSource, /callToolsHtml,/);
+assert.match(appSource, /setPageTools\(callToolsHtml\(peerDid\)\)/);
 assert.match(appSource, /listRecords\('app\.bsky\.graph\.follow'/);
 const domainProfile = profileHtml({ handle: 'nytimes.com', displayName: 'The New York Times', did: 'did:plc:nyt' });
 assert.match(domainProfile, /aria-label="Domain verified"/);

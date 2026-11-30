@@ -6,6 +6,7 @@ Dates follow the days the work landed in the repository. The next pass is due af
 
 ## 30 November 2026
 
+- A chat opens again. The message box is there, and voice and video stay in the header.
 - The Calls page no longer opens with a paragraph. The handle field and the chats are the page.
 - Hockey does not leave the puck trapped between a mallet and the wall.
 - The check beside Debug follows the same marks as a name. A sociallydead.me handle is red. A Bluesky check is gold. Any other domain handle is green and already verified. Another verifier is blue. Basic is green. Supporter is orange. On a profile, that check shows the profile. Get verified stays only when none of those apply. The check is bought once.

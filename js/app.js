@@ -9,6 +9,7 @@ import {
   collectionCardHtml,
   callConvoHtml,
   callStartHtml,
+  callToolsHtml,
   chatHeaderHtml,
   chatTitleName,
   chatTitleNeedsProfile,
