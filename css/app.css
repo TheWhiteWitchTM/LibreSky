@@ -562,6 +562,10 @@ img { max-width: 100%; }
 .head-support:hover { background: var(--hover); }
 .head-support .ico { width: 16px; height: 16px; }
 .head-support[aria-current="page"] { color: var(--blue); border-color: var(--blue); }
+.head-support.is-basic, #menu-support.is-basic { color: var(--mark-green); border-color: var(--mark-green); }
+.head-support.is-supporter, #menu-support.is-supporter { color: var(--mark-orange); border-color: var(--mark-orange); }
+.head-support.is-status, #menu-support.is-status { cursor: default; }
+.head-support.is-status:hover { background: var(--bg); }
 .tab-strip {
   display: flex;
   align-items: stretch;

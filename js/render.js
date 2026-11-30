@@ -174,6 +174,10 @@ function otherVerifiers(actor) {
   return names;
 }
 
+export function certOf(actor) {
+  return certLevel(actor);
+}
+
 function certLevel(actor) {
   const direct = Number(actor?.cert);
   if (direct === 1 || direct === 2 || direct === 3 || direct === 4 || direct === 5) return direct;

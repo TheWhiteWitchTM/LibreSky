@@ -76,6 +76,7 @@ export function startSnakes(seed = 1) {
 
 const MALLET = 18;
 const PUCK = 9;
+const MALLET_EDGE = MALLET + PUCK + PUCK + 6;
 
 export function startHockey(seed = 1) {
   const state = {
@@ -106,16 +107,58 @@ export function queueHockey(state, side, axis, value) {
   return state;
 }
 
-function hitMallet(puck, mallet) {
-  const dx = puck.x - mallet.x;
-  const dy = puck.y - mallet.y;
-  const dist = Math.hypot(dx, dy) || 0.001;
+function boardBox(state) {
+  return {
+    minX: PUCK + 2,
+    maxX: state.w - PUCK - 2,
+    minY: PUCK + 2,
+    maxY: state.h - PUCK - 2,
+  };
+}
+
+function insideBoard(x, y, box) {
+  return x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY;
+}
+
+function kickPuck(puck, nx, ny) {
+  const speed = Math.max(2.8, Math.min(9, Math.hypot(puck.vx, puck.vy) || 2.8));
+  puck.vx = nx * speed;
+  puck.vy = ny * speed;
+}
+
+function hitMallet(puck, mallet, box) {
+  let dx = puck.x - mallet.x;
+  let dy = puck.y - mallet.y;
+  let dist = Math.hypot(dx, dy);
   const min = MALLET + PUCK;
   if (dist >= min) return;
-  const nx = dx / dist;
-  const ny = dy / dist;
-  puck.x = mallet.x + nx * min;
-  puck.y = mallet.y + ny * min;
+  if (dist < 0.05) {
+    dx = puck.x <= mallet.x ? -1 : 1;
+    dy = 0;
+    dist = 1;
+  }
+  let nx = dx / dist;
+  let ny = dy / dist;
+  const gap = min + 0.5;
+  let x = mallet.x + nx * gap;
+  let y = mallet.y + ny * gap;
+  if (!insideBoard(x, y, box)) {
+    const tx = -ny;
+    const ty = nx;
+    const slide = [{ x: tx, y: ty }, { x: -tx, y: -ty }].find((dir) => insideBoard(mallet.x + dir.x * gap, mallet.y + dir.y * gap, box));
+    if (slide) {
+      nx = slide.x;
+      ny = slide.y;
+      x = mallet.x + nx * gap;
+      y = mallet.y + ny * gap;
+    }
+    puck.x = clamp(x, box.minX, box.maxX);
+    puck.y = clamp(y, box.minY, box.maxY);
+    kickPuck(puck, nx, ny);
+    return;
+  }
+  puck.x = x;
+  puck.y = y;
   const dot = puck.vx * nx + puck.vy * ny;
   if (dot < 0) {
     puck.vx -= 2 * dot * nx;
@@ -127,6 +170,27 @@ function hitMallet(puck, mallet) {
     puck.vx = (puck.vx / speed) * 9;
     puck.vy = (puck.vy / speed) * 9;
   }
+  releaseAlongWall(puck, box);
+}
+
+function releaseAlongWall(puck, box) {
+  const nearLeft = puck.x <= box.minX + MALLET + 6;
+  const nearRight = puck.x >= box.maxX - MALLET - 6;
+  const nearTop = puck.y <= box.minY + MALLET + 6;
+  const nearBot = puck.y >= box.maxY - MALLET - 6;
+  const intoSide = (nearLeft && puck.vx < 0) || (nearRight && puck.vx > 0);
+  const intoEnd = (nearTop && puck.vy < 0) || (nearBot && puck.vy > 0);
+  if (!intoSide && !intoEnd) return;
+  const slide = 4.4;
+  if (intoSide) {
+    const sign = puck.vy !== 0 ? Math.sign(puck.vy) : (puck.y < (box.minY + box.maxY) / 2 ? 1 : -1);
+    puck.vx = nearLeft ? 2.2 : -2.2;
+    puck.vy = sign * slide;
+    return;
+  }
+  const sign = puck.vx !== 0 ? Math.sign(puck.vx) : (puck.x < (box.minX + box.maxX) / 2 ? 1 : -1);
+  puck.vy = nearTop ? 2.2 : -2.2;
+  puck.vx = sign * slide;
 }
 
 function scoreHockey(state, scorer) {
@@ -144,34 +208,38 @@ function scoreHockey(state, scorer) {
   state.puck.vy = 1.4 * ((nextSeed(state) & 1) ? 1 : -1);
 }
 
-export function stepHockey(state) {
-  if (!state || state.over) return state;
-  const speed = 6;
-  const edge = MALLET + 8;
-  const mid = state.w / 2;
-  const leftHeld = state.held?.left || { x: 0, y: 0 };
-  state.left.x = clamp(state.left.x + (leftHeld.x || 0) * speed, edge, mid - 28);
-  state.left.y = clamp(state.left.y + (leftHeld.y || 0) * speed, edge, state.h - edge);
-  if (state.ai) {
-    const aimX = clamp(state.puck.x, mid + 28, state.w - edge);
-    state.right.x = clamp(state.right.x + clamp(aimX - state.right.x, -speed, speed), mid + 28, state.w - edge);
-    state.right.y = clamp(state.right.y + clamp(state.puck.y - state.right.y, -speed, speed), edge, state.h - edge);
-  } else {
-    const rightHeld = state.held?.right || { x: 0, y: 0 };
-    state.right.x = clamp(state.right.x + (rightHeld.x || 0) * speed, mid + 28, state.w - edge);
-    state.right.y = clamp(state.right.y + (rightHeld.y || 0) * speed, edge, state.h - edge);
+function keepPuckMoving(state) {
+  if (state.over) return;
+  if (Math.abs(state.puck.vx) < 1.4) {
+    const sign = state.puck.vx < 0 || (state.puck.vx === 0 && state.puck.x > state.w / 2) ? -1 : 1;
+    state.puck.vx = 1.4 * sign;
   }
-  state.puck.x += state.puck.vx;
-  state.puck.y += state.puck.vy;
+  const mark = state.trap || { x: state.puck.x, y: state.puck.y, n: 0 };
+  if (Math.abs(state.puck.x - mark.x) < 28 && Math.abs(state.puck.y - mark.y) < 28) mark.n += 1;
+  else {
+    mark.x = state.puck.x;
+    mark.y = state.puck.y;
+    mark.n = 0;
+  }
+  if (mark.n >= 40) {
+    const away = state.puck.x < state.w / 2 ? 1 : -1;
+    state.puck.vx = away * 4.6;
+    state.puck.vy = (state.puck.y < state.h / 2 ? 1 : -1) * 2.4;
+    mark.n = 0;
+    mark.x = state.puck.x;
+    mark.y = state.puck.y;
+  }
+  state.trap = mark;
+}
+
+function bounceHockey(state) {
   if (state.puck.y <= PUCK + 2) {
     state.puck.y = PUCK + 2;
-    state.puck.vy = Math.abs(state.puck.vy);
+    state.puck.vy = Math.abs(state.puck.vy) || 1.4;
   } else if (state.puck.y >= state.h - PUCK - 2) {
     state.puck.y = state.h - PUCK - 2;
-    state.puck.vy = -Math.abs(state.puck.vy);
+    state.puck.vy = -(Math.abs(state.puck.vy) || 1.4);
   }
-  hitMallet(state.puck, state.left);
-  hitMallet(state.puck, state.right);
   const mouthTop = state.h / 2 - 46;
   const mouthBot = state.h / 2 + 46;
   const inMouth = state.puck.y > mouthTop && state.puck.y < mouthBot;
@@ -179,13 +247,51 @@ export function stepHockey(state) {
     if (inMouth) scoreHockey(state, 1);
     else {
       state.puck.x = PUCK + 1;
-      state.puck.vx = Math.abs(state.puck.vx);
+      state.puck.vx = Math.abs(state.puck.vx) || 1.4;
     }
   } else if (state.puck.x >= state.w - PUCK) {
     if (inMouth) scoreHockey(state, 0);
     else {
       state.puck.x = state.w - PUCK - 1;
-      state.puck.vx = -Math.abs(state.puck.vx);
+      state.puck.vx = -(Math.abs(state.puck.vx) || 1.4);
+    }
+  }
+}
+
+export function stepHockey(state) {
+  if (!state || state.over) return state;
+  const speed = 6;
+  const edge = MALLET_EDGE;
+  const mid = state.w / 2;
+  const leftHeld = state.held?.left || { x: 0, y: 0 };
+  state.left.x = clamp(state.left.x + (leftHeld.x || 0) * speed, edge, mid - 28);
+  state.left.y = clamp(state.left.y + (leftHeld.y || 0) * speed, edge, state.h - edge);
+  if (state.ai) {
+    let aimX = state.puck.x;
+    let aimY = state.puck.y;
+    if (state.puck.x > state.w - edge - 24) aimX = state.w - edge - 80;
+    if (state.puck.y < edge + 16) aimY = state.puck.y + 56;
+    if (state.puck.y > state.h - edge - 16) aimY = state.puck.y - 56;
+    aimX = clamp(aimX, mid + 28, state.w - edge);
+    state.right.x = clamp(state.right.x + clamp(aimX - state.right.x, -speed, speed), mid + 28, state.w - edge);
+    state.right.y = clamp(state.right.y + clamp(aimY - state.right.y, -speed, speed), edge, state.h - edge);
+  } else {
+    const rightHeld = state.held?.right || { x: 0, y: 0 };
+    state.right.x = clamp(state.right.x + (rightHeld.x || 0) * speed, mid + 28, state.w - edge);
+    state.right.y = clamp(state.right.y + (rightHeld.y || 0) * speed, edge, state.h - edge);
+  }
+  state.puck.x += state.puck.vx;
+  state.puck.y += state.puck.vy;
+  bounceHockey(state);
+  if (!state.over) {
+    const box = boardBox(state);
+    hitMallet(state.puck, state.left, box);
+    hitMallet(state.puck, state.right, box);
+    bounceHockey(state);
+    if (!state.over) {
+      hitMallet(state.puck, state.left, box);
+      hitMallet(state.puck, state.right, box);
+      keepPuckMoving(state);
     }
   }
   state.tick += 1;

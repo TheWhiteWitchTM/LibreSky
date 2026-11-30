@@ -116,6 +116,43 @@ test('hockey stays in its half, scores a goal, and repeats a seed', () => {
   assert.deepEqual(arcadeCues(prev, next), ['wall']);
 });
 
+test('hockey does not trap the puck on a wall', () => {
+  const state = startHockey(1);
+  state.ai = true;
+  state.puck.x = state.w - 10;
+  state.puck.y = 40;
+  state.puck.vx = 3;
+  state.puck.vy = 0.4;
+  state.right = { x: state.w - 26, y: 40 };
+  state.left = { x: 90, y: 180 };
+  const seen = [];
+  for (let i = 0; i < 240 && !state.over; i += 1) {
+    stepHockey(state);
+    seen.push(state.puck.x);
+    const pinned = [state.left, state.right].some((mallet) => Math.hypot(state.puck.x - mallet.x, state.puck.y - mallet.y) < 26);
+    assert.equal(pinned, false);
+  }
+  const span = Math.max(...seen) - Math.min(...seen);
+  assert.ok(span > 40 || state.score[0] + state.score[1] > 0);
+  const held = startHockey(9);
+  held.puck.x = 12;
+  held.puck.y = 48;
+  held.puck.vx = -3;
+  held.puck.vy = 0;
+  held.left = { x: 30, y: 48 };
+  held.right = { x: held.w - 80, y: 180 };
+  queueHockey(held, 'left', 'x', -1);
+  queueHockey(held, 'left', 'y', 0);
+  const ys = [];
+  for (let i = 0; i < 180 && !held.over; i += 1) {
+    stepHockey(held);
+    ys.push(held.puck.y);
+    const pinned = Math.hypot(held.puck.x - held.left.x, held.puck.y - held.left.y) < 26 && held.puck.x < 50;
+    assert.equal(pinned, false);
+  }
+  assert.ok(Math.max(...ys) - Math.min(...ys) > 30 || held.score[0] + held.score[1] > 0);
+});
+
 test('pong and snakes sounds follow the hit, the point, and the ending', () => {
   const pong = startPong(1);
   const hit = startPong(1);

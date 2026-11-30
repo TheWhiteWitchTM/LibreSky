@@ -46,6 +46,7 @@ import {
   threadList,
   trendsHtml,
   noteCert,
+  certOf,
   setCerts,
   marksHtml,
   whoHtml,
@@ -572,6 +573,42 @@ function updateAccount() {
   const href = profile?.handle ? profileHash(profile) : '#/';
   document.querySelectorAll('a[data-nav="profile"]').forEach((nav) => { nav.href = href; });
   if (!$('home-compose')?.hidden) paintHomeCompose(true);
+  paintVerifyChrome();
+}
+
+function verifyStatus() {
+  const profile = account();
+  const level = profile?.did ? certOf(profile) : 0;
+  if (level === 5) return { label: 'Supporter', kind: 'supporter', level };
+  if (level === 1) return { label: 'Basic', kind: 'basic', level };
+  if (level >= 2 && level <= 4) return { label: `Level ${level}`, kind: 'basic', level };
+  return { label: 'Get verified', kind: '', level: 0 };
+}
+
+function paintVerifyNode(node, status) {
+  if (!node) return;
+  const text = node.querySelector('span');
+  if (text) text.textContent = status.label;
+  node.dataset.tip = status.label;
+  node.setAttribute('aria-label', status.label);
+  node.classList.toggle('is-basic', status.kind === 'basic');
+  node.classList.toggle('is-supporter', status.kind === 'supporter');
+  node.classList.toggle('is-status', status.level >= 1);
+  if (status.level >= 1) {
+    node.removeAttribute('href');
+    node.removeAttribute('data-act');
+    node.removeAttribute('data-nav');
+    return;
+  }
+  node.href = '#/support';
+  node.dataset.act = 'verify';
+  node.dataset.nav = 'support';
+}
+
+function paintVerifyChrome() {
+  const status = verifyStatus();
+  paintVerifyNode($('head-support'), status);
+  paintVerifyNode($('menu-support'), status);
 }
 
 async function loadMe() {
@@ -634,7 +671,9 @@ function certsMayRepaint() {
 async function refreshCerts(repaint = false) {
   try {
     const certs = await api.loadCerts();
-    if (!setCerts(certs) || !repaint || !certsMayRepaint()) return;
+    const changed = setCerts(certs);
+    paintVerifyChrome();
+    if (!changed || !repaint || !certsMayRepaint()) return;
     route({ keepScroll: window.scrollY || 0 });
   } catch {
     /* the handle and Bluesky checks still paint */
@@ -5154,7 +5193,7 @@ function openTune(kind, feedId) {
       lists: 'Lists',
       packs: 'Starter packs',
       downloads: 'Downloads',
-      support: 'Get verified',
+      support: verifyStatus().label,
       ukraine: 'Ukraine',
       likes: 'Likes',
       reposts: 'Reposts and quotes',
@@ -6641,12 +6680,8 @@ async function showCallLink(rkey) {
 async function showCalls() {
   const token = ++generation;
   setChrome({ title: 'Voice and video', nav: 'calls' });
-  const ready = canCall();
-  const note = ready
-    ? 'Voice and video connect two LibreSky windows. Mute and the camera stay on your side, and the time shows once you are connected. Enter a handle to call someone new, or pick someone you already chat with. An incoming call can be accepted or declined.'
-    : 'This page is not a secure context, or this browser has no WebRTC, so a call cannot start here. Open LibreSky over https, or on http://127.0.0.1.';
   if (!signedIn()) {
-    $('view').innerHTML = `<p class="call-note dim">${escapeHtml(note)}</p>${emptyHtml('Calls', 'Sign in to start a voice or video call.', '<button type="button" class="primary" data-act="signin">Sign in</button>')}`;
+    $('view').innerHTML = emptyHtml('Calls', 'Sign in to start a voice or video call.', '<button type="button" class="primary" data-act="signin">Sign in</button>');
     return;
   }
   showSkeletons();
@@ -6661,10 +6696,11 @@ async function showCalls() {
     const requestRows = waiting.map((offer) => callRequestHtml(offer)).join('');
     const requestBlock = requestRows ? `<h2 class="section-label">Call requests</h2>${requestRows}` : '';
     const rows = main.map((convo) => callConvoHtml(convo, myDid())).join('');
-    $('view').innerHTML = `<p class="call-note dim">${escapeHtml(note)}</p>${callStartHtml()}${incomingBlock}${requestBlock}${rows || emptyHtml('No chats yet', 'Enter a handle above to start a voice or video call.')}`;
+    const blocked = canCall() ? '' : '<p class="call-note dim">A call needs https, or http://127.0.0.1.</p>';
+    $('view').innerHTML = `${blocked}${callStartHtml()}${incomingBlock}${requestBlock}${rows || emptyHtml('No chats yet', 'Enter a handle above to start a voice or video call.')}`;
     showPresence($('view'));
   } catch (error) {
-    if (!cancelled(token, error)) $('view').innerHTML = `<p class="call-note dim">${escapeHtml(note)}</p>${callStartHtml()}${emptyHtml('Calls are unavailable', error.message || 'This sign-in does not include chat access.')}`;
+    if (!cancelled(token, error)) $('view').innerHTML = `${callStartHtml()}${emptyHtml('Calls are unavailable', error.message || 'This sign-in does not include chat access.')}`;
   }
 }
 
@@ -8199,6 +8235,7 @@ function paintVerifyThanks(product) {
 }
 
 function openVerify() {
+  if (verifyStatus().level >= 1) return;
   const dialog = $('verify');
   if (!dialog) return;
   payDone = false;
@@ -8266,6 +8303,7 @@ function onPayMessage(event) {
     const did = data.did;
     const level = data.cert;
     if (did && level) noteCert(did, level);
+    paintVerifyChrome();
     if ($('verify')?.open) paintVerifyThanks(data.product);
     else {
       toast(data.product === 'supporter' ? 'Thank you. Supporter is on this account.' : 'Thank you. Basic verification is on this account.');
@@ -8309,6 +8347,12 @@ function startVerify(product, popup, amount) {
 
 function showSupport() {
   generation += 1;
+  const status = verifyStatus();
+  if (status.level >= 1) {
+    setChrome({ title: status.label, nav: 'support', back: true });
+    $('view').innerHTML = `<div class="support-page"><h2>${escapeHtml(status.label)}</h2><p>This check is already on the account you are signed in to. It stays.</p></div>`;
+    return;
+  }
   setChrome({ title: 'Get verified', nav: 'support', back: true });
   $('view').innerHTML = `<div class="support-page"><h2>Get verified</h2><p>The check is bought in the dialog, on the account you are signed in to.</p><p><button type="button" class="primary" data-act="verify">Get verified</button></p></div>`;
   if (!verifyQuiet) openVerify();
@@ -8557,7 +8601,7 @@ function tourStepList() {
     {
       kicker: 'Menu',
       title: 'Help, config, and this tour',
-      copy: 'The menu holds Help, Config, About, Downloads, this tour, and Get verified.',
+      copy: 'The menu holds Help, Config, About, Downloads, this tour, and the check on this account.',
       targets: ['#app-menu-btn'],
     },
     {
