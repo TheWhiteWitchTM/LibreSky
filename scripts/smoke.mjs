@@ -24,8 +24,14 @@ assert.doesNotMatch(shellCss, /#login\s*\{[^}]*display:\s*flex/);
 assert.doesNotMatch(shellCss, /\.card img\s*\{[^}]*max-height:\s*180px/);
 assert.match(shellCss, /\.card img\s*\{[^}]*height:\s*auto/);
 assert.match(shellHtml, /<dialog id="login" hidden>/);
-assert.match(shellHtml, /app\.css\?v=20261130b/);
-assert.match(shellHtml, /app\.js\?v=20261130b/);
+assert.match(shellHtml, /app\.css\?v=20261130c/);
+assert.match(shellHtml, /app\.js\?v=20261130c/);
+assert.match(shellCss, /a\.card\.is-side > img,\s*a\.card\.is-side > \.card-shot \{\s*order:\s*1;/);
+assert.match(shellCss, /a\.card\.is-side \.card-body \{ order: 2;/);
+assert.match(shellCss, /\.media-row \.video \{\s*order:\s*1;/);
+assert.match(shellCss, /\.media-row \.media-alt \{ order: 2;/);
+assert.match(shellCss, /a\.card\.is-video:hover \.play,\s*a\.card\.is-video:focus-visible \.play \{ opacity: 1; \}/);
+assert.match(shellCss, /\.video:hover > \.play/);
 
 const censusNow = Date.parse('2026-11-17T00:00:00.000Z');
 const census = censusCall(' did:plc:aaaaaaaaaaaaaaaaaaaaaa ', '@Ada.bsky.social', 0, censusNow);
@@ -987,8 +993,33 @@ const shortLink = postHtml({
     },
   },
 });
-assert.match(shortLink, /class="card is-side"/);
+assert.match(shortLink, /class="card is-side is-video"/);
+assert.match(shortLink, /class="card-shot"/);
+assert.match(shortLink, /class="play"/);
 assert.match(shortLink, /Vertical clip/);
+const watchLink = postHtml({
+  post: {
+    uri: 'at://did:x/app.bsky.feed.post/watch',
+    cid: 'cid',
+    author: { did: 'did:x', handle: 'me.bsky.social' },
+    record: { text: 'watch', createdAt: '2026-10-21T11:31:16.741Z' },
+    embed: {
+      $type: 'app.bsky.embed.external#view',
+      external: {
+        uri: 'https://www.youtube.com/watch?v=abc123',
+        title: 'A video',
+        description: 'Wide clip',
+        thumb: 'https://i.ytimg.com/vi/abc123/hqdefault.jpg',
+      },
+    },
+  },
+});
+assert.match(watchLink, /class="card is-video"/);
+assert.match(watchLink, /class="play"/);
+assert.doesNotMatch(watchLink, /class="[^"]*is-side/);
+assert.match(videoPost, /<span class="play">Play<\/span>/);
+assert.doesNotMatch(wideLink, /is-video/);
+assert.doesNotMatch(wideLink, /class="play"/);
 const tallVideo = postHtml({
   post: {
     uri: 'at://did:x/app.bsky.feed.post/tall',

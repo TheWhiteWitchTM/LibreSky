@@ -309,16 +309,47 @@ function gifPlayHtml(external, player) {
   return `<div class="card gif-card gif-play"><video class="gif-live" muted loop playsinline autoplay${size}${poster ? ` poster="${attr(poster)}"` : ''} aria-label="${attr(label)}">${sources}</video><span class="note-badge">GIF</span></div>`;
 }
 
+function cardUrl(href) {
+  try { return new URL(href); } catch { return null; }
+}
+
+function cardHost(url) {
+  return url.hostname.replace(/^www\./, '').toLowerCase();
+}
+
 // A tall phone clip sits beside its text. A wide picture stays a full-width card.
 function shortLink(href) {
-  let url;
-  try { url = new URL(href); } catch { return false; }
-  const host = url.hostname.replace(/^www\./, '').toLowerCase();
+  const url = cardUrl(href);
+  if (!url) return false;
+  const host = cardHost(url);
   const path = url.pathname;
   if ((host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') && path.startsWith('/shorts/')) return true;
   if (host === 'tiktok.com' || host.endsWith('.tiktok.com')) return true;
   if (host === 'instagram.com' && /\/reels?\//.test(path)) return true;
   return false;
+}
+
+// A video link gets a play mark on the picture. A page link does not.
+function videoLink(href) {
+  if (shortLink(href)) return true;
+  const url = cardUrl(href);
+  if (!url) return false;
+  const host = cardHost(url);
+  const path = url.pathname;
+  if (host === 'youtu.be') return path.length > 1;
+  if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com' || host === 'youtube-nocookie.com') {
+    if (path === '/watch' && url.searchParams.get('v')) return true;
+    return path.startsWith('/embed/') || path.startsWith('/live/') || path.startsWith('/v/') || path.startsWith('/shorts/');
+  }
+  if (host === 'vimeo.com') return /^\/(?:video\/)?\d+/.test(path);
+  if (host === 'player.vimeo.com') return path.startsWith('/video/');
+  if (host === 'dailymotion.com') return path.startsWith('/video/');
+  if (host === 'dai.ly') return path.length > 1;
+  if (host === 'streamable.com') return path.length > 1;
+  if ((host === 'twitch.tv' || host.endsWith('.twitch.tv')) && /\/(?:videos|clip)\//.test(path)) return true;
+  if (host === 'clips.twitch.tv') return path.length > 1;
+  if (host === 'v.redd.it') return path.length > 1;
+  return /\.(?:mp4|webm|mov|m4v)(?:$|[?#])/i.test(path);
 }
 
 function linkCard(external) {
@@ -333,11 +364,13 @@ function linkCard(external) {
   }
   const thumb = safeUrl(external.thumb || '');
   const side = shortLink(href);
+  const video = videoLink(href);
   const fit = thumb && !side
     ? ` onload="var c=this.closest('a.card');if(c&&this.naturalHeight>this.naturalWidth)c.classList.add('is-side')"`
     : '';
   const img = thumb ? `<img src="${attr(thumb)}" alt=""${fit} onerror="this.remove()">` : '';
-  return `<a class="card${side ? ' is-side' : ''}" href="${attr(href)}" target="_blank" rel="noopener noreferrer">${img}<span class="card-body"><span class="domain">${escapeHtml(hostOf(href))}</span><strong>${escapeHtml(external.title || href)}</strong>${external.description ? `<span class="desc">${escapeHtml(external.description)}</span>` : ''}</span></a>`;
+  const shot = video && img ? `<span class="card-shot">${img}<span class="play" aria-hidden="true">Play</span></span>` : img;
+  return `<a class="card${side ? ' is-side' : ''}${video ? ' is-video' : ''}" href="${attr(href)}" target="_blank" rel="noopener noreferrer">${shot}<span class="card-body"><span class="domain">${escapeHtml(hostOf(href))}</span><strong>${escapeHtml(external.title || href)}</strong>${external.description ? `<span class="desc">${escapeHtml(external.description)}</span>` : ''}</span></a>`;
 }
 
 export function linkPreviewHtml(card) {
@@ -469,7 +502,7 @@ function videoShell(embed, node) {
   if (!alt || alt === 'GIF') return node;
   const width = Number(embed?.aspectRatio?.width);
   const height = Number(embed?.aspectRatio?.height);
-  // A short is taller than it is wide. The clip sits on the right and the text on the left.
+  // A short is taller than it is wide. The clip sits on the left and the text on the right.
   if (width > 0 && height > width) return `<div class="media-row is-side">${node}<p class="media-alt">${escapeHtml(alt)}</p></div>`;
   return `<div class="media-stack">${node}<p class="media-alt">${escapeHtml(alt)}</p></div>`;
 }

@@ -14,7 +14,7 @@ Dates follow the days the work landed in the repository. The next pass is due af
 - Games adds Table soccer. Left and right pick a line. Up and down slide it. Play the computer, or one other person. First to five.
 - Page actions sit in the header as icons. Messages puts New group, Mark all as read, and Remove deleted accounts there. Notifications puts Follow all back there. A chat puts voice and video there. A group chat keeps its actions as an icon row. Hover a button to read it.
 - Articles in the left column opens a new article. On a phone, New article is in More.
-- A wide video or link card shows the whole picture at the width of the post, with the description under it. The picture is not cut down to a strip. A short, such as a YouTube Short, puts the picture on the right and the description on the left. A very narrow screen stacks them.
+- A wide video or link card shows the whole picture at the width of the post, with the description under it. The picture is not cut down to a strip. A short, such as a YouTube Short, puts the picture on the left and the description on the right. A very narrow screen stacks them. Hover a video, including a video link, and Play shows on the picture.
 - The sign-in page stays off the feed, and so do the desktop downloads on that page. It opens only from Sign in. A link to LibreSky is the banner and the about text, not the sign-in page.
 - Chats, calls, and the call bar show the name. The @handle is left off those rows, and “Not on LibreSky” is left off with it.
 - AI Assist opens on a quiet page. The answer uses the width of the column. Ask and Send are round icons.
