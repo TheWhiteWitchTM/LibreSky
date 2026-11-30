@@ -535,6 +535,16 @@ function startBrowse() {
   if (wasOpen) offerTour();
 }
 
+function paintLoginDownloads() {
+  const loginDownloads = $('login-downloads');
+  if (loginDownloads) loginDownloads.innerHTML = downloadsHtml(true);
+}
+
+function clearLoginDownloads() {
+  const loginDownloads = $('login-downloads');
+  if (loginDownloads) loginDownloads.replaceChildren();
+}
+
 function openGate() {
   armTour();
   document.documentElement.dataset.signedOut = '1';
@@ -544,7 +554,11 @@ function openGate() {
   const error = $('login-error');
   if (error) error.hidden = true;
   const dialog = $('login');
-  if (dialog && !dialog.open) dialog.showModal();
+  if (dialog && !dialog.open) {
+    paintLoginDownloads();
+    dialog.hidden = false;
+    dialog.showModal();
+  }
   input?.focus();
 }
 
@@ -14742,7 +14756,11 @@ function addAccount() {
   const error = $('login-error');
   if (error) error.hidden = true;
   const dialog = $('login');
-  if (dialog && !dialog.open) dialog.showModal();
+  if (dialog && !dialog.open) {
+    paintLoginDownloads();
+    dialog.hidden = false;
+    dialog.showModal();
+  }
   $('login-handle')?.focus();
 }
 
@@ -15077,8 +15095,6 @@ function bind() {
     event.stopPropagation();
     applySuggest(button.dataset.insert || '');
   }, true);
-  const loginDownloads = $('login-downloads');
-  if (loginDownloads) loginDownloads.innerHTML = downloadsHtml(true);
   window.addEventListener('scroll', (event) => {
     closeHover();
     if (pageScroll(event)) {
@@ -15305,6 +15321,8 @@ function bind() {
   $('login-password-btn').addEventListener('click', startPassword);
   $('login-browse')?.addEventListener('click', () => startBrowse());
   $('login').addEventListener('close', () => {
+    $('login').hidden = true;
+    clearLoginDownloads();
     if (signedIn()) return;
     rememberBrowse();
     document.documentElement.removeAttribute('data-signed-out');

@@ -17,6 +17,16 @@ import { completeWord, learnedWordList, rememberWords, typoWords } from '../js/w
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+const shellCss = await readFile(path.join(root, 'css/app.css'), 'utf8');
+const shellHtml = await readFile(path.join(root, 'index.html'), 'utf8');
+assert.match(shellCss, /#login:not\(\[open\]\)\s*\{\s*display:\s*none\s*!important/);
+assert.doesNotMatch(shellCss, /#login\s*\{[^}]*display:\s*flex/);
+assert.doesNotMatch(shellCss, /\.card img\s*\{[^}]*max-height:\s*180px/);
+assert.match(shellCss, /\.card img\s*\{[^}]*height:\s*auto/);
+assert.match(shellHtml, /<dialog id="login" hidden>/);
+assert.match(shellHtml, /app\.css\?v=20261130b/);
+assert.match(shellHtml, /app\.js\?v=20261130b/);
+
 const censusNow = Date.parse('2026-11-17T00:00:00.000Z');
 const census = censusCall(' did:plc:aaaaaaaaaaaaaaaaaaaaaa ', '@Ada.bsky.social', 0, censusNow);
 assert.equal(census.did, 'did:plc:aaaaaaaaaaaaaaaaaaaaaa');
@@ -916,8 +926,69 @@ assert.match(videoPost, /class="video"/);
 assert.match(videoPost, /--vw:720;--vh:1280/);
 assert.match(videoPost, /playlist\.m3u8/);
 assert.match(videoPost, /alt="A portrait clip"/);
-assert.match(videoPost, /class="media-row"/);
+assert.match(videoPost, /class="media-row is-side"/);
 assert.match(videoPost, /class="media-alt"/);
+const wideVideo = postHtml({
+  post: {
+    uri: 'at://did:x/app.bsky.feed.post/wide',
+    cid: 'cid',
+    author: { did: 'did:x', handle: 'me.bsky.social' },
+    record: { text: 'wide', createdAt: '2026-10-21T11:31:16.741Z' },
+    embed: {
+      $type: 'app.bsky.embed.video#view',
+      playlist: 'https://video.bsky.app/watch/did%3Aplc%3Aexample/bafkrei/playlist.m3u8',
+      thumbnail: 'https://video.bsky.app/watch/did%3Aplc%3Aexample/bafkrei/thumbnail.jpg',
+      alt: 'A wide clip',
+      aspectRatio: { width: 1280, height: 720 },
+    },
+  },
+});
+assert.match(wideVideo, /class="media-stack"/);
+assert.match(wideVideo, /A wide clip/);
+assert.doesNotMatch(wideVideo, /media-row/);
+const wideLink = postHtml({
+  post: {
+    uri: 'at://did:x/app.bsky.feed.post/site',
+    cid: 'cid',
+    author: { did: 'did:x', handle: 'me.bsky.social' },
+    record: { text: 'site', createdAt: '2026-10-21T11:31:16.741Z' },
+    embed: {
+      $type: 'app.bsky.embed.external#view',
+      external: {
+        uri: 'https://libresky.sociallydead.me/',
+        title: 'LibreSky',
+        description: 'A free Bluesky client.',
+        thumb: 'https://libresky.sociallydead.me/assets/banner.png',
+      },
+    },
+  },
+});
+assert.match(wideLink, /<a class="card" /);
+assert.match(wideLink, /banner\.png/);
+assert.match(wideLink, /A free Bluesky client/);
+assert.doesNotMatch(wideLink, /class="card is-side"/);
+assert.doesNotMatch(wideLink, /<iframe/i);
+assert.doesNotMatch(wideLink, /Sign in with Bluesky/);
+assert.doesNotMatch(wideLink, /Desktop app/);
+const shortLink = postHtml({
+  post: {
+    uri: 'at://did:x/app.bsky.feed.post/short',
+    cid: 'cid',
+    author: { did: 'did:x', handle: 'me.bsky.social' },
+    record: { text: 'short', createdAt: '2026-10-21T11:31:16.741Z' },
+    embed: {
+      $type: 'app.bsky.embed.external#view',
+      external: {
+        uri: 'https://www.youtube.com/shorts/abc123',
+        title: 'A short',
+        description: 'Vertical clip',
+        thumb: 'https://i.ytimg.com/vi/abc123/oar2.jpg',
+      },
+    },
+  },
+});
+assert.match(shortLink, /class="card is-side"/);
+assert.match(shortLink, /Vertical clip/);
 const tallVideo = postHtml({
   post: {
     uri: 'at://did:x/app.bsky.feed.post/tall',

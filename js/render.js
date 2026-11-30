@@ -309,6 +309,18 @@ function gifPlayHtml(external, player) {
   return `<div class="card gif-card gif-play"><video class="gif-live" muted loop playsinline autoplay${size}${poster ? ` poster="${attr(poster)}"` : ''} aria-label="${attr(label)}">${sources}</video><span class="note-badge">GIF</span></div>`;
 }
 
+// A tall phone clip sits beside its text. A wide picture stays a full-width card.
+function shortLink(href) {
+  let url;
+  try { url = new URL(href); } catch { return false; }
+  const host = url.hostname.replace(/^www\./, '').toLowerCase();
+  const path = url.pathname;
+  if ((host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') && path.startsWith('/shorts/')) return true;
+  if (host === 'tiktok.com' || host.endsWith('.tiktok.com')) return true;
+  if (host === 'instagram.com' && /\/reels?\//.test(path)) return true;
+  return false;
+}
+
 function linkCard(external) {
   if (!external?.uri) return '';
   const href = safeUrl(external.uri);
@@ -320,7 +332,12 @@ function linkCard(external) {
     return `<a class="card gif-card" href="${attr(href)}" target="_blank" rel="noopener noreferrer"><img src="${attr(animated)}" alt="${attr(external.title || 'GIF')}"></a>`;
   }
   const thumb = safeUrl(external.thumb || '');
-  return `<a class="card card-x" href="${attr(href)}" target="_blank" rel="noopener noreferrer">${thumb ? `<img src="${attr(thumb)}" alt="" onerror="this.remove()">` : ''}<span class="card-body"><span class="domain">${escapeHtml(hostOf(href))}</span><strong>${escapeHtml(external.title || href)}</strong>${external.description ? `<span class="desc">${escapeHtml(external.description)}</span>` : ''}</span></a>`;
+  const side = shortLink(href);
+  const fit = thumb && !side
+    ? ` onload="var c=this.closest('a.card');if(c&&this.naturalHeight>this.naturalWidth)c.classList.add('is-side')"`
+    : '';
+  const img = thumb ? `<img src="${attr(thumb)}" alt=""${fit} onerror="this.remove()">` : '';
+  return `<a class="card${side ? ' is-side' : ''}" href="${attr(href)}" target="_blank" rel="noopener noreferrer">${img}<span class="card-body"><span class="domain">${escapeHtml(hostOf(href))}</span><strong>${escapeHtml(external.title || href)}</strong>${external.description ? `<span class="desc">${escapeHtml(external.description)}</span>` : ''}</span></a>`;
 }
 
 export function linkPreviewHtml(card) {
@@ -450,7 +467,11 @@ function videoFrame(embed) {
 function videoShell(embed, node) {
   const alt = String(embed?.alt || '').trim();
   if (!alt || alt === 'GIF') return node;
-  return `<div class="media-row">${node}<p class="media-alt">${escapeHtml(alt)}</p></div>`;
+  const width = Number(embed?.aspectRatio?.width);
+  const height = Number(embed?.aspectRatio?.height);
+  // A short is taller than it is wide. The clip sits on the right and the text on the left.
+  if (width > 0 && height > width) return `<div class="media-row is-side">${node}<p class="media-alt">${escapeHtml(alt)}</p></div>`;
+  return `<div class="media-stack">${node}<p class="media-alt">${escapeHtml(alt)}</p></div>`;
 }
 
 function video(embed) {
