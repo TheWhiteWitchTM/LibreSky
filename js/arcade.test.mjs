@@ -6,12 +6,15 @@ import {
   queueDir,
   queueHockey,
   queuePong,
+  queueSoccer,
   startHockey,
   startPong,
   startSnakes,
+  startSoccer,
   stepHockey,
   stepPong,
   stepSnakes,
+  stepSoccer,
 } from './arcade.js';
 import { parseCallMessage, parsePlayMessage } from './util.js';
 
@@ -72,14 +75,17 @@ test('the games page keeps the marble board and adds pong and snakes', () => {
   assert.ok(html.includes('Pong'));
   assert.ok(html.includes('Snakes'));
   assert.ok(html.includes('Hockey'));
+  assert.ok(html.includes('Table soccer'));
   assert.ok(html.includes('data-game="pong"'));
   assert.ok(html.includes('data-game="snakes"'));
   assert.ok(html.includes('data-game="hockey"'));
+  assert.ok(html.includes('data-game="soccer"'));
   assert.ok(html.includes('Play AI'));
   assert.ok(html.includes('aria-label="Pong"'));
   assert.ok(html.includes('circle cx="548"'));
   assert.ok(html.includes('aria-label="Snakes"'));
   assert.ok(html.includes('aria-label="Hockey"'));
+  assert.ok(html.includes('aria-label="Table soccer"'));
   assert.ok(html.includes('#3dde7a'));
   assert.ok(html.includes('#f0c14a'));
   assert.ok(html.includes('#7ec8ff'));
@@ -214,5 +220,41 @@ test('a call room is optional and a play invite names the game', () => {
   const hockey = parsePlayMessage('!ls play hockey abcdefghij23 invite');
   assert.equal(hockey.game, 'hockey');
   assert.equal(hockey.room, 'abcdefghij23');
+  const soccerInvite = parsePlayMessage('!ls play soccer abcdefghij23 invite');
+  assert.equal(soccerInvite.game, 'soccer');
+  assert.equal(soccerInvite.room, 'abcdefghij23');
   assert.equal(parsePlayMessage('!ls play chess abcdefghij23 invite'), null);
+});
+
+test('table soccer picks a line, slides it, and scores', () => {
+  const state = startSoccer(3);
+  assert.equal(state.left.length, 3);
+  assert.equal(state.pick.left, 1);
+  queueSoccer(state, 'left', 'rod', -1);
+  assert.equal(state.pick.left, 0);
+  queueSoccer(state, 'left', 'rod', -1);
+  assert.equal(state.pick.left, 0);
+  const start = state.left[0].shift;
+  queueSoccer(state, 'left', 'y', -1);
+  stepSoccer(state);
+  assert.ok(state.left[0].shift < start);
+  const held = state.left[0].shift;
+  const other = state.left[1].shift;
+  queueSoccer(state, 'left', 'y', 0);
+  stepSoccer(state);
+  assert.equal(state.left[0].shift, held);
+  assert.equal(state.left[1].shift, other);
+  const ai = startSoccer(2);
+  ai.ai = true;
+  for (let i = 0; i < 90; i += 1) stepSoccer(ai);
+  assert.equal(Number.isFinite(ai.ball.x), true);
+  assert.equal(Number.isFinite(ai.ball.y), true);
+  const goal = startSoccer(1);
+  goal.ball.x = 8;
+  goal.ball.y = goal.h / 2;
+  goal.ball.vx = -4;
+  goal.ball.vy = 0;
+  const before = goal.score[1];
+  stepSoccer(goal);
+  assert.equal(goal.score[1], before + 1);
 });

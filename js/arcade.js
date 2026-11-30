@@ -16,6 +16,7 @@ export const ARCADE = [
   { id: 'pong', name: 'Pong', blurb: 'First to five. The paddle only moves so fast, so the ball can get past.' },
   { id: 'snakes', name: 'Snakes', blurb: 'Two snakes, one piece of food. A wall or another snake ends that snake.' },
   { id: 'hockey', name: 'Hockey', blurb: 'Slide the mallet in your half. First to five goals.' },
+  { id: 'soccer', name: 'Table soccer', blurb: 'Left and right pick a line. Up and down slide it. First to five.' },
 ];
 
 export function isArcade(id) {
@@ -473,6 +474,231 @@ function wallBounce(prev, next) {
   return false;
 }
 
+const SOCCER_PLAYER = 11;
+const SOCCER_BALL = 7;
+
+function soccerRod(x, count, gap) {
+  return { x, count, gap, shift: PONG_H / 2 };
+}
+
+export function startSoccer(seed = 1) {
+  const state = {
+    id: 'soccer',
+    w: PONG_W,
+    h: PONG_H,
+    ball: { x: PONG_W / 2, y: PONG_H / 2, vx: 3.4, vy: 1.2 },
+    left: [soccerRod(86, 2, 78), soccerRod(176, 3, 56), soccerRod(266, 2, 86)],
+    right: [soccerRod(374, 2, 86), soccerRod(464, 3, 56), soccerRod(554, 2, 78)],
+    pick: { left: 1, right: 1 },
+    held: { left: 0, right: 0 },
+    score: [0, 0],
+    over: false,
+    winner: '',
+    seed: seed >>> 0,
+    tick: 0,
+    ai: false,
+  };
+  const spin = nextSeed(state);
+  state.ball.vx = 3.4 * ((spin & 2) ? 1 : -1);
+  state.ball.vy = 1.2 * ((spin & 1) ? 1 : -1);
+  return state;
+}
+
+function soccerSpan(rod) {
+  return (rod.count - 1) * rod.gap;
+}
+
+function clampShift(rod, shift, height) {
+  const half = soccerSpan(rod) / 2;
+  const edge = SOCCER_PLAYER + 8;
+  return clamp(shift, edge + half, height - edge - half);
+}
+
+function soccerPlayers(rod) {
+  const span = soccerSpan(rod);
+  const start = rod.shift - span / 2;
+  const list = [];
+  for (let index = 0; index < rod.count; index += 1) list.push({ x: rod.x, y: start + index * rod.gap });
+  return list;
+}
+
+export function queueSoccer(state, side, kind, value) {
+  if (!state || (side !== 'left' && side !== 'right')) return state;
+  if (kind === 'rod') {
+    const next = (state.pick?.[side] || 0) + (value < 0 ? -1 : value > 0 ? 1 : 0);
+    state.pick[side] = clamp(next, 0, (state[side]?.length || 1) - 1);
+    return state;
+  }
+  if (kind === 'y') {
+    state.held = state.held || { left: 0, right: 0 };
+    state.held[side] = value < 0 ? -1 : value > 0 ? 1 : 0;
+  }
+  return state;
+}
+
+function slideRod(rod, dir, height) {
+  if (!rod || !dir) return;
+  rod.shift = clampShift(rod, rod.shift + dir * 6, height);
+}
+
+function soccerAi(state) {
+  const rods = state.right || [];
+  let index = 0;
+  let best = Infinity;
+  rods.forEach((rod, rodIndex) => {
+    const dist = Math.abs(rod.x - state.ball.x);
+    if (dist < best) {
+      best = dist;
+      index = rodIndex;
+    }
+  });
+  state.pick.right = index;
+  const rod = rods[index];
+  if (!rod) return;
+  const players = soccerPlayers(rod);
+  let nearest = players[0];
+  players.forEach((player) => {
+    if (Math.abs(player.y - state.ball.y) < Math.abs(nearest.y - state.ball.y)) nearest = player;
+  });
+  const wobble = state.tick % 19 === 0 ? 22 : 0;
+  const delta = clamp((state.ball.y + wobble) - nearest.y, -6, 6);
+  rod.shift = clampShift(rod, rod.shift + delta, state.h);
+}
+
+function kickFigure(ball, player, forward) {
+  let dx = ball.x - player.x;
+  let dy = ball.y - player.y;
+  let dist = Math.hypot(dx, dy);
+  const min = SOCCER_PLAYER + SOCCER_BALL;
+  if (dist >= min) return;
+  if (dist < 0.05) {
+    dx = forward;
+    dy = 0;
+    dist = 1;
+  }
+  const nx = dx / dist;
+  const ny = dy / dist;
+  ball.x = player.x + nx * (min + 0.8);
+  ball.y = player.y + ny * (min + 0.8);
+  ball.vx = forward * 5.4 + nx * 1.6;
+  ball.vy = ny * 3.4;
+  const speed = Math.hypot(ball.vx, ball.vy);
+  if (speed > 9.2) {
+    ball.vx = (ball.vx / speed) * 9.2;
+    ball.vy = (ball.vy / speed) * 9.2;
+  }
+}
+
+function scoreSoccer(state, scorer) {
+  state.score[scorer] += 1;
+  if (state.score[scorer] >= 5) {
+    state.over = true;
+    state.winner = scorer === 0 ? 'left' : 'right';
+    state.ball.vx = 0;
+    state.ball.vy = 0;
+    return;
+  }
+  state.ball.x = state.w / 2;
+  state.ball.y = state.h / 2;
+  state.ball.vx = 3.4 * (scorer === 0 ? 1 : -1);
+  state.ball.vy = 1.2 * ((nextSeed(state) & 1) ? 1 : -1);
+}
+
+function bounceSoccer(state) {
+  const edge = SOCCER_BALL + 2;
+  if (state.ball.y <= edge) {
+    state.ball.y = 8;
+    state.ball.vy = Math.abs(state.ball.vy) || 1.2;
+  } else if (state.ball.y >= state.h - edge) {
+    state.ball.y = state.h - 8;
+    state.ball.vy = -(Math.abs(state.ball.vy) || 1.2);
+  }
+  const mouthTop = state.h / 2 - 42;
+  const mouthBot = state.h / 2 + 42;
+  const inMouth = state.ball.y > mouthTop && state.ball.y < mouthBot;
+  if (state.ball.x <= edge) {
+    if (inMouth) scoreSoccer(state, 1);
+    else {
+      state.ball.x = edge + 1;
+      state.ball.vx = Math.abs(state.ball.vx) || 1.4;
+    }
+  } else if (state.ball.x >= state.w - edge) {
+    if (inMouth) scoreSoccer(state, 0);
+    else {
+      state.ball.x = state.w - edge - 1;
+      state.ball.vx = -(Math.abs(state.ball.vx) || 1.4);
+    }
+  }
+}
+
+function keepSoccerMoving(state) {
+  if (state.over || Math.abs(state.ball.vx) >= 1.3) return;
+  const sign = state.ball.vx < 0 || (state.ball.vx === 0 && state.ball.x > state.w / 2) ? -1 : 1;
+  state.ball.vx = 1.3 * sign;
+}
+
+export function stepSoccer(state) {
+  if (!state || state.over) return state;
+  slideRod(state.left?.[state.pick?.left || 0], state.held?.left || 0, state.h);
+  if (state.ai) soccerAi(state);
+  else slideRod(state.right?.[state.pick?.right || 0], state.held?.right || 0, state.h);
+  state.ball.x += state.ball.vx;
+  state.ball.y += state.ball.vy;
+  bounceSoccer(state);
+  if (!state.over) {
+    (state.left || []).forEach((rod) => soccerPlayers(rod).forEach((player) => kickFigure(state.ball, player, 1)));
+    (state.right || []).forEach((rod) => soccerPlayers(rod).forEach((player) => kickFigure(state.ball, player, -1)));
+    bounceSoccer(state);
+    if (!state.over) keepSoccerMoving(state);
+  }
+  state.tick += 1;
+  return state;
+}
+
+function drawSoccer(state, ctx) {
+  ctx.fillStyle = '#0f6b3a';
+  ctx.fillRect(0, 0, state.w, state.h);
+  ctx.fillStyle = 'rgba(255,255,255,0.05)';
+  for (let x = 0; x < state.w; x += 80) ctx.fillRect(x, 0, 40, state.h);
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(state.w / 2, 10);
+  ctx.lineTo(state.w / 2, state.h - 10);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(state.w / 2, state.h / 2, 46, 0, Math.PI * 2);
+  ctx.stroke();
+  const top = state.h / 2 - 42;
+  ctx.strokeRect(2, top, 12, 84);
+  ctx.strokeRect(state.w - 14, top, 12, 84);
+  const drawSide = (rods, pick, color) => {
+    (rods || []).forEach((rod, index) => {
+      ctx.strokeStyle = index === pick ? '#f0c14a' : 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = index === pick ? 4 : 2;
+      ctx.beginPath();
+      ctx.moveTo(rod.x, 14);
+      ctx.lineTo(rod.x, state.h - 14);
+      ctx.stroke();
+      ctx.fillStyle = color;
+      soccerPlayers(rod).forEach((player) => {
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, SOCCER_PLAYER, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = index === pick ? '#f0c14a' : 'rgba(0,0,0,0.35)';
+        ctx.stroke();
+      });
+    });
+  };
+  drawSide(state.left, state.pick?.left || 0, '#f4f7fb');
+  drawSide(state.right, state.pick?.right || 0, '#3d7dff');
+  ctx.fillStyle = '#f7f3e8';
+  ctx.beginPath();
+  ctx.arc(state.ball.x, state.ball.y, SOCCER_BALL, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 export function arcadeCues(prev, next, role = 'host') {
   if (!prev || !next || prev.over) return [];
   if (next.over) {
@@ -509,6 +735,7 @@ export function drawArcade(state, ctx) {
   if (!ctx || !state) return;
   if (state.id === 'snakes') drawSnakes(state, ctx);
   else if (state.id === 'hockey') drawHockey(state, ctx);
+  else if (state.id === 'soccer') drawSoccer(state, ctx);
   else drawPong(state, ctx);
 }
 
@@ -587,9 +814,15 @@ function hockeyShot() {
   return '<svg viewBox="0 0 640 360" role="img" aria-label="Hockey"><rect width="640" height="360" fill="#102033"/><line x1="320" y1="18" x2="320" y2="342" stroke="rgba(255,255,255,0.35)" stroke-width="2" stroke-dasharray="8 8"/><rect x="2" y="134" width="10" height="92" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="2"/><rect x="628" y="134" width="10" height="92" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="2"/><circle cx="110" cy="180" r="18" fill="#f4f7fb"/><circle cx="520" cy="168" r="18" fill="#3dde7a"/><circle cx="360" cy="176" r="9" fill="#7ec8ff"/></svg>';
 }
 
+function soccerShot() {
+  const rod = (x, ys, fill) => ys.map((y) => `<circle cx="${x}" cy="${y}" r="11" fill="${fill}" stroke="#f0c14a" stroke-width="2"/>`).join('');
+  return `<svg viewBox="0 0 640 360" role="img" aria-label="Table soccer"><rect width="640" height="360" fill="#0f6b3a"/><line x1="320" y1="10" x2="320" y2="350" stroke="rgba(255,255,255,0.45)" stroke-width="2"/><circle cx="320" cy="180" r="46" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="2"/><rect x="2" y="138" width="12" height="84" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="2"/><rect x="626" y="138" width="12" height="84" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="2"/><line x1="176" y1="14" x2="176" y2="346" stroke="#f0c14a" stroke-width="4"/>${rod(176, [124, 180, 236], '#f4f7fb')}<line x1="464" y1="14" x2="464" y2="346" stroke="rgba(255,255,255,0.35)" stroke-width="2"/>${rod(464, [124, 180, 236], '#3d7dff')}<circle cx="300" cy="168" r="7" fill="#f7f3e8"/></svg>`;
+}
+
 function arcadeShot(id) {
   if (id === 'snakes') return snakesShot();
   if (id === 'hockey') return hockeyShot();
+  if (id === 'soccer') return soccerShot();
   return pongShot();
 }
 

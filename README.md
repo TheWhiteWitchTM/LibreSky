@@ -80,7 +80,7 @@ Type `@ai` or `@si`. Both tags ask the account you saved. Bluesky has no account
 
 Settings can hold a Grok, Gemini, OpenAI, Claude, DeepSeek, Groq, OpenRouter, Mistral, Together, Cerebras, Pollinations, or other account. Each row links to the site that issues a key. The key is saved on your Bluesky account, in the private preferences that follow this login. Anyone can read the public profile, so the key stays in those private preferences. The key is sent only to the provider you pick, and only when you ask, including a rewrite from the post box.
 
-AI Assist also has its own page, an ask field on Home, and a check on profiles and posts. The spark on the post box rewrites the draft that is already there. Use this keeps the rewrite. Dismiss leaves your words. The [AI page](https://libresky.sociallydead.me/#/ai) is the chat. Free, a remote AI, or Local is the button under the box. A key, an address, and a local model are set under Settings, on the AI tab. Without a key it uses a free public model so the page still answers.
+AI Assist also has its own page and a check on a post. The spark on the post box rewrites the draft that is already there. Use this keeps the rewrite. Dismiss leaves your words. The [AI page](https://libresky.sociallydead.me/#/ai) is the chat. Free, a remote AI, or Local is the button under the box. A key, an address, and a local model are set under Settings, on the AI tab. Without a key it uses a free public model so the page still answers.
 
 ## A desk you can tune
 
@@ -132,7 +132,7 @@ The pages and scripts are about 1.5 MB. A service worker stores that shell, so t
 
 MIT license. The source is [on GitHub](https://github.com/TheWhiteWitchTM/LibreSky). Read it, file an issue, or fork it. The record of this release candidate is in [Changes](CHANGES.md).
 
-LibreSky is free. The check beside Debug shows the current status. Get verified is added there, and in the menu, only when this account has no LibreSky check. It opens a dialog. Basic verification is $1, a green check. Supporter is $20, an orange check. Your amount is the third choice. More than $1 is the green check. More than $20 is the orange check. Each check is once, on the account you are signed in to, and it stays.
+LibreSky is free. The check beside Debug follows the same marks as a name. A sociallydead.me handle is red. A Bluesky check is gold. Any other domain handle is green and already verified. Another verifier is blue. On a profile, the check shows that profile. Get verified is the button only when none of those apply. It opens a dialog. Basic verification is $1, a green check. Supporter is $20, an orange check. Your amount is the third choice. More than $1 is the green check. More than $20 is the orange check. A Supporter check stays orange on the button. Each check is once, on the account you are signed in to, and it stays.
 
 Mira builds LibreSky.
 

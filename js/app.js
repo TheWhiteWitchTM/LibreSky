@@ -46,7 +46,7 @@ import {
   threadList,
   trendsHtml,
   noteCert,
-  certOf,
+  verifyFace,
   setCerts,
   marksHtml,
   whoHtml,
@@ -79,7 +79,7 @@ import {
 import { AI_SYSTEM, AI_TIMEOUT_MS, activeAi, aiLog, aiReady, aiSource, askAi, clearAiLog, clearLocalAi, cloudProviders, detectLocalServers, draftRewriteMessages, fitDraft, listRemoteAi, loadAi, loadLocalAi, localRuntimeName, onDesktopApp, prepareAi, providerById, removeRemoteAi, resolveAi, saveLocalAi, setActiveRemote, setAiSource, subscribeAiLog } from './ai.js';
 import { accountGone, aiTag, applyShortLinks, caretToken, caretWord, convoIsRequest, convoUnread, escapeHtml, followBackDue, followCleanupMatch, followSpam, forceStyles, fullCount, graphemeLength, groupInfo, hostOf, joinCodeFromText, latestGroupCall, liveStatusActive, liveUriAllowed, memberRole, messageSender, messagesForConvo, needsFollowBack, normalizeSentMessage, notesHaveFollowBack, omitTrailingPostLink, ownUnread, parseCallMessage, parseGameMessage, parseHash, parsePlayMessage, parseShareMessage, partitionConvos, playLine, postHash, profileHash, replyTargets, richText, shouldFollowBack, streamPlayer, styleFlags, tagFromQuery, timeAgo, toShortUrl, toggleStyle, trailingUrl, trimLink, withoutTrailingUrl } from './util.js';
 import { activeMatch, applyMove, boardView, chooseMove, describe, flipped, gameById, gameLine, gamesPageHtml, logHtml, pickSquare, promoHtml, replayGame, resultOf, startGame } from './games.js';
-import { arcadeCues, arcadeTitle, drawArcade, isArcade, queueDir, queueHockey, queuePong, startHockey, startPong, startSnakes, stepHockey, stepPong, stepSnakes } from './arcade.js';
+import { arcadeCues, arcadeTitle, drawArcade, isArcade, queueDir, queueHockey, queuePong, queueSoccer, startHockey, startPong, startSnakes, startSoccer, stepHockey, stepPong, stepSnakes, stepSoccer } from './arcade.js';
 import { gifDescription, gifRecordUrl, isAnimatedGif } from './gif.js';
 import { sendMesh, startMesh, stopMesh } from './mesh.js';
 import { signalCode, signalPost } from './signal.js';
@@ -430,6 +430,7 @@ function setChrome({ title, back = true, tabs = [], nav = '', menuAct = '', menu
   document.title = title === 'Home' || title === 'Discover' ? 'LibreSky' : `${title} — LibreSky`;
   paintHomeCompose(compose);
   setPageTools('');
+  paintVerifyChrome();
   if (nav !== 'search') clearSearchLead();
   measureHead();
   requestAnimationFrame(() => {
@@ -527,12 +528,15 @@ function rememberBrowse() {
 function startBrowse() {
   rememberBrowse();
   document.documentElement.removeAttribute('data-signed-out');
-  if ($('login')?.open) $('login').close();
+  const wasOpen = Boolean($('login')?.open);
+  if (wasOpen) $('login').close();
   if (parseHash()[0]) location.hash = '#/';
   else if (!$('view')?.querySelector('.post, .empty, .prompt')) route();
+  if (wasOpen) offerTour();
 }
 
 function openGate() {
+  armTour();
   document.documentElement.dataset.signedOut = '1';
   const input = $('login-handle');
   const saved = lastHandle();
@@ -545,8 +549,10 @@ function openGate() {
 }
 
 function closeGate() {
+  const wasOpen = Boolean($('login')?.open);
   document.documentElement.removeAttribute('data-signed-out');
-  if ($('login')?.open) $('login').close();
+  if (wasOpen) $('login').close();
+  if (wasOpen) offerTour();
 }
 
 function offerSignIn() {
@@ -577,12 +583,13 @@ function updateAccount() {
 }
 
 function verifyStatus() {
-  const profile = account();
-  const level = profile?.did ? certOf(profile) : 0;
-  if (level === 5) return { label: 'Supporter', kind: 'supporter', level };
-  if (level === 1) return { label: 'Basic', kind: 'basic', level };
-  if (level >= 2 && level <= 4) return { label: `Level ${level}`, kind: 'basic', level };
-  return { label: 'Get verified', kind: '', level: 0 };
+  const page = parseHash()[0];
+  if (page === 'profile' && shownProfile) {
+    const face = verifyFace(shownProfile);
+    const self = shownProfile.did && shownProfile.did === myDid();
+    if (self || face.kind) return face;
+  }
+  return verifyFace(account());
 }
 
 function paintVerifyNode(node, status) {
@@ -591,10 +598,12 @@ function paintVerifyNode(node, status) {
   if (text) text.textContent = status.label;
   node.dataset.tip = status.label;
   node.setAttribute('aria-label', status.label);
-  node.classList.toggle('is-basic', status.kind === 'basic');
-  node.classList.toggle('is-supporter', status.kind === 'supporter');
-  node.classList.toggle('is-status', status.level >= 1);
-  if (status.level >= 1) {
+  ['basic', 'supporter', 'admin', 'official', 'domain', 'other'].forEach((kind) => {
+    node.classList.toggle(`is-${kind}`, status.kind === kind);
+  });
+  const known = Boolean(status.kind);
+  node.classList.toggle('is-status', known);
+  if (known) {
     node.removeAttribute('href');
     node.removeAttribute('data-act');
     node.removeAttribute('data-nav');
@@ -1494,10 +1503,8 @@ function paintFreshLink() {
     link.className = 'fresh-update';
     link.dataset.act = 'fresh-update';
   }
-  const field = view.querySelector('.ai-inline');
   const lead = view.querySelector('.home-lead');
-  if (field) field.insertAdjacentElement('afterend', link);
-  else if (lead) lead.append(link);
+  if (lead) lead.append(link);
   else view.prepend(link);
   if (link.textContent !== 'Updated') link.textContent = 'Updated';
   link.setAttribute('aria-label', count === 1 ? 'Updated, 1 new post' : `Updated, ${count} new posts`);
@@ -1823,28 +1830,9 @@ async function showBrowse() {
 
 const AI_NAME = 'AI Assist';
 
-function aiChoiceName() {
-  const source = aiSource();
-  const active = activeAi();
-  if (source === 'free' || active?.fallback) return 'Free';
-  if (source === 'local' || active?.provider === 'local') {
-    if (!active?.model) return 'Local';
-    return active.runtime || localRuntimeName(active.base, active.api);
-  }
-  if (active?.provider) return providerById(active.provider).label;
-  return 'Free';
-}
-
-function aiStripHtml() {
-  if (!aiReady(activeAi())) return '';
-  const name = escapeHtml(aiChoiceName());
-  return `<form class="ai-inline" id="ai-inline"><a class="ai-inline-label" href="#/ai">${AI_NAME} · ${name}</a><input name="ask" maxlength="2000" placeholder="Ask ${AI_NAME}" autocomplete="off" enterkeyhint="send" aria-label="Ask ${AI_NAME}"><button class="primary small" type="submit">Ask</button></form>`;
-}
-
 function homeLead(banner) {
-  const ask = aiStripHtml();
-  if (!banner && !ask) return '';
-  return `<div class="home-lead">${banner || ''}${ask}</div>`;
+  if (!banner) return '';
+  return `<div class="home-lead">${banner}</div>`;
 }
 
 // A post is one record in your repo. Following, Discover, lists, and feeds only choose which posts to show.
@@ -3737,6 +3725,7 @@ function finishProfile(profile, token, html, action) {
   revealProfileBanner();
   paintProfileTabs();
   $('profile-action').innerHTML = action;
+  paintVerifyChrome();
   remember();
   showPresence($('view'));
   document.documentElement.dataset.ready = '1';
@@ -3868,6 +3857,7 @@ async function showProfile(actor, tab, nav = 'profile') {
 
 async function showArticle(actor, rkey) {
   const token = ++generation;
+  shownProfile = null;
   setChrome({ title: 'Article', nav: 'profile', back: true });
   showSkeletons();
   try {
@@ -3880,6 +3870,7 @@ async function showArticle(actor, rkey) {
       return;
     }
     shownProfile = profile;
+    paintVerifyChrome();
     const own = signedIn() && profile.did === myDid();
     $('title').textContent = article.title;
     document.title = `${article.title} — LibreSky`;
@@ -3976,22 +3967,16 @@ async function loadProfileShelf(profile, token) {
   }
 }
 
-function profileAiButton() {
-  if (!aiReady(activeAi())) return '';
-  return `<button type="button" class="outline ai-check" data-act="ai-profile">${icon('spark')}<span>AI Assist</span></button>`;
-}
-
 function profileAction(profile) {
   const more = `<button type="button" class="profile-more" data-act="profile-menu" aria-label="Profile menu">${icon('more')}</button>`;
-  const ai = profileAiButton();
-  if (!signedIn()) return `<span class="profile-actions"><button type="button" class="primary small" data-act="signin">Sign in</button>${ai}${more}</span>`;
-  if (profile.did === myDid()) return `<span class="profile-actions"><button type="button" class="outline" data-act="edit-profile">Edit profile</button>${ai}${more}</span>`;
+  if (!signedIn()) return `<span class="profile-actions"><button type="button" class="primary small" data-act="signin">Sign in</button>${more}</span>`;
+  if (profile.did === myDid()) return `<span class="profile-actions">${more}</span>`;
   const following = profile.viewer?.following || '';
   const blocking = profile.viewer?.blocking || '';
   const follow = blocking
     ? `<button type="button" class="danger" data-act="block-profile" data-did="${escapeHtml(profile.did)}" data-blocking="${escapeHtml(blocking)}">Blocked</button>`
     : `<button type="button" class="follow${following ? ' on' : ''}" data-act="follow" data-did="${escapeHtml(profile.did)}" data-following="${escapeHtml(following)}">${following ? 'Following' : 'Follow'}</button>`;
-  return `<span class="profile-actions">${ai}${follow}${more}</span>`;
+  return `<span class="profile-actions">${follow}${more}</span>`;
 }
 
 function homeListOk(list) {
@@ -4657,7 +4642,7 @@ function aiLocalFormHtml() {
 }
 
 function aiSettingsHtml() {
-  return `<p class="dim">${AI_NAME} answers in <a class="text-link" href="#/ai">AI Assist</a>, on Home, and as a check on profiles and posts. Each remote AI follows this login. Local AI stays in this browser, on this computer. Free is a public model. @ai and @si use whichever you pick.</p>
+  return `<p class="dim">${AI_NAME} answers in <a class="text-link" href="#/ai">AI Assist</a> and as a check on a post. Ask with @ai or @si. Each remote AI follows this login. Local AI stays in this browser, on this computer. Free is a public model.</p>
     <h3>Use</h3>${aiPickButtons()}
     <h3>Remote AI</h3>
     <p class="dim">Add more than one. A saved key is stored on your Bluesky account, in the private preferences that follow this login. It is not written on the public profile. Pick one here, or from the button under the box in AI Assist.</p>
@@ -7716,6 +7701,7 @@ function releaseArcadeHold() {
   arcadeButtons.clear();
   if (arcade?.state?.id === 'pong') arcadePress('stop');
   if (arcade?.state?.id === 'hockey') hockeyPress();
+  if (arcade?.state?.id === 'soccer') soccerSlide();
 }
 
 function stopArcade() {
@@ -7731,6 +7717,7 @@ function stopArcade() {
 function arcadeState(id, seed) {
   if (id === 'snakes') return startSnakes(seed);
   if (id === 'hockey') return startHockey(seed);
+  if (id === 'soccer') return startSoccer(seed);
   return startPong(seed);
 }
 
@@ -7739,8 +7726,13 @@ function arcadeStatus() {
   if (arcade.mode === 'wait') return 'Waiting for the host…';
   const state = arcade.state;
   if (!state) return '';
-  if (state.id === 'pong' || state.id === 'hockey') {
+  if (state.id === 'pong' || state.id === 'hockey' || state.id === 'soccer') {
     if (state.over) return (arcade.role === 'guest' ? state.winner === 'right' : state.winner === 'left') ? 'You win' : 'They win';
+    if (state.id === 'soccer') {
+      const side = arcade.role === 'guest' ? 'right' : 'left';
+      const line = (state.pick?.[side] ?? 0) + 1;
+      return `${state.score[0]} – ${state.score[1]} · Line ${line}`;
+    }
     return `${state.score[0]} – ${state.score[1]}`;
   }
   if (state.over) {
@@ -7770,6 +7762,7 @@ function paintArcade() {
   arcadeButtons.clear();
   if (arcade.state?.id === 'pong') arcadePress(pongDir());
   if (arcade.state?.id === 'hockey') hockeyPress();
+  if (arcade.state?.id === 'soccer') soccerSlide();
   if (arcade.state?.over) arcade.paintedOver = true;
   const full = $('game')?.classList.contains('is-full');
   const name = arcadeTitle(arcade.game || arcade.state?.id || 'pong');
@@ -7821,7 +7814,7 @@ function arcadeCueState(state) {
     };
   }
   return {
-    id: 'pong',
+    id: state.id === 'soccer' ? 'soccer' : 'pong',
     over: Boolean(state.over),
     winner: state.winner || '',
     h: state.h,
@@ -7844,9 +7837,10 @@ function runArcade() {
       const before = arcadeCueState(arcade.state);
       if (arcade.state.id === 'pong') stepPong(arcade.state);
       else if (arcade.state.id === 'hockey') stepHockey(arcade.state);
+      else if (arcade.state.id === 'soccer') stepSoccer(arcade.state);
       else stepSnakes(arcade.state, { ai: arcade.role === 'ai' });
       hearArcade(before, arcadeCueState(arcade.state));
-      const paced = arcade.state.id === 'pong' || arcade.state.id === 'hockey';
+      const paced = arcade.state.id === 'pong' || arcade.state.id === 'hockey' || arcade.state.id === 'soccer';
       if (arcade.role === 'host' && arcade.usesMesh && arcade.state.tick % (paced ? 2 : 1) === 0) {
         sendMesh(JSON.stringify({ t: 'st', s: arcade.state }));
       }
@@ -7889,6 +7883,9 @@ function onArcadeData(raw) {
     else if (arcade.state.id === 'hockey') {
       queueHockey(arcade.state, 'right', 'x', Number(message.x) || 0);
       queueHockey(arcade.state, 'right', 'y', Number(message.y) || 0);
+    } else if (arcade.state.id === 'soccer') {
+      if (message.rod) queueSoccer(arcade.state, 'right', 'rod', Number(message.rod) || 0);
+      queueSoccer(arcade.state, 'right', 'y', Number(message.y) || 0);
     } else queueDir(arcade.state.snakes[1], Number(message.dir));
   }
 }
@@ -7920,6 +7917,38 @@ function hockeyPress() {
   queueHockey(arcade.state, side, 'x', axes.x);
   queueHockey(arcade.state, side, 'y', axes.y);
   if (guest && arcade.usesMesh) sendMesh(JSON.stringify({ t: 'in', x: axes.x, y: axes.y }));
+}
+
+function soccerSide() {
+  return arcade?.role === 'guest' ? 'right' : 'left';
+}
+
+function soccerSlide() {
+  if (!arcade?.state || arcade.state.id !== 'soccer' || arcade.mode === 'wait') return;
+  const y = (arcadeKeys.has('up') || arcadeButtons.has('up')) && !(arcadeKeys.has('down') || arcadeButtons.has('down'))
+    ? -1
+    : (arcadeKeys.has('down') || arcadeButtons.has('down')) && !(arcadeKeys.has('up') || arcadeButtons.has('up'))
+      ? 1
+      : 0;
+  queueSoccer(arcade.state, soccerSide(), 'y', y);
+  if (arcade.role === 'guest' && arcade.usesMesh) sendMesh(JSON.stringify({ t: 'in', y, rod: 0 }));
+}
+
+function soccerNudge(dir) {
+  if (!arcade?.state || arcade.state.id !== 'soccer' || arcade.mode === 'wait') return;
+  const rod = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
+  if (!rod) return;
+  queueSoccer(arcade.state, soccerSide(), 'rod', rod);
+  if (arcade.role === 'guest' && arcade.usesMesh) {
+    const y = (arcadeKeys.has('up') || arcadeButtons.has('up')) && !(arcadeKeys.has('down') || arcadeButtons.has('down'))
+      ? -1
+      : (arcadeKeys.has('down') || arcadeButtons.has('down')) && !(arcadeKeys.has('up') || arcadeButtons.has('up'))
+        ? 1
+        : 0;
+    sendMesh(JSON.stringify({ t: 'in', y, rod }));
+  }
+  const status = $('arcade-status');
+  if (status) status.textContent = arcadeStatus();
 }
 
 function restartArcade() {
@@ -8120,7 +8149,8 @@ function handleGameAct(act, node) {
   }
   if (act === 'arcade-push') return pushArcade();
   if (act === 'arcade-dir') {
-    if (arcade?.state?.id === 'pong' || arcade?.state?.id === 'hockey') return undefined;
+    const id = arcade?.state?.id;
+    if (id === 'pong' || id === 'hockey' || id === 'soccer') return undefined;
     return arcadePress(node?.dataset.dir || '');
   }
   if (act === 'arcade-again') return restartArcade();
@@ -8582,6 +8612,32 @@ function noteNav() {
 }
 
 let tourIndex = 0;
+const TOUR_SEEN = 'libresky.tour';
+const TOUR_AFTER = 'libresky.tourAfter';
+
+function tourSeen() {
+  try { return localStorage.getItem(TOUR_SEEN) === '1'; } catch { return false; }
+}
+
+function markTourSeen() {
+  try { localStorage.setItem(TOUR_SEEN, '1'); } catch { /* the menu can still open it */ }
+}
+
+function armTour() {
+  if (tourSeen()) return;
+  try { sessionStorage.setItem(TOUR_AFTER, '1'); } catch { /* this visit can still open it */ }
+}
+
+function offerTour() {
+  let armed = false;
+  try { armed = sessionStorage.getItem(TOUR_AFTER) === '1'; } catch { armed = false; }
+  if (!armed || tourSeen() || $('login')?.open) return;
+  try { sessionStorage.removeItem(TOUR_AFTER); } catch { /* shown once */ }
+  requestAnimationFrame(() => {
+    if ($('login')?.open || !$('tour')?.hidden) return;
+    openTour(0);
+  });
+}
 
 function tourStepList() {
   const signed = signedIn();
@@ -8706,6 +8762,7 @@ function openTour(index = 0) {
 function closeTour() {
   const overlay = $('tour');
   if (!overlay || overlay.hidden) return;
+  markTourSeen();
   overlay.hidden = true;
   setTourLock(false);
   const cut = $('tour-cut');
@@ -12772,11 +12829,6 @@ async function onClick(event) {
     checkPostAi(event.target);
     return;
   }
-  if (act === 'ai-profile') {
-    event.preventDefault();
-    checkProfileAi();
-    return;
-  }
   if (act === 'debug') {
     event.preventDefault();
     openDebug();
@@ -15092,6 +15144,15 @@ function bind() {
       arcadePress(pongDir());
       return;
     }
+    if (arcade.state?.id === 'soccer') {
+      if (dir === 'left' || dir === 'right') {
+        soccerNudge(dir);
+        return;
+      }
+      arcadeKeys.add(dir);
+      soccerSlide();
+      return;
+    }
     if (arcade.state?.id === 'hockey') {
       arcadeKeys.add(dir);
       hockeyPress();
@@ -15101,18 +15162,19 @@ function bind() {
   });
   document.addEventListener('keyup', (event) => {
     const id = arcade?.state?.id;
-    if (id !== 'pong' && id !== 'hockey') return;
+    if (id !== 'pong' && id !== 'hockey' && id !== 'soccer') return;
     const dir = arcadeKey(event.key);
     if (!dir || !arcadeKeys.has(dir)) return;
-    if (id === 'pong' && dir !== 'up' && dir !== 'down') return;
+    if ((id === 'pong' || id === 'soccer') && dir !== 'up' && dir !== 'down') return;
     arcadeKeys.delete(dir);
     if (id === 'hockey') hockeyPress();
+    else if (id === 'soccer') soccerSlide();
     else arcadePress(pongDir());
   });
   document.addEventListener('pointerdown', (event) => {
     const button = event.target.closest?.('[data-act="arcade-dir"]');
     const id = arcade?.state?.id;
-    if (!button || (id !== 'pong' && id !== 'hockey') || !$('game')?.open) return;
+    if (!button || (id !== 'pong' && id !== 'hockey' && id !== 'soccer') || !$('game')?.open) return;
     const dir = button.dataset.dir || '';
     const allowed = id === 'pong' ? ['up', 'down', 'stop'] : ['up', 'down', 'left', 'right'];
     if (!allowed.includes(dir)) return;
@@ -15124,18 +15186,24 @@ function bind() {
       arcadePress('stop');
       return;
     }
+    if (id === 'soccer' && (dir === 'left' || dir === 'right')) {
+      soccerNudge(dir);
+      return;
+    }
     arcadeButtons.add(dir);
     if (id === 'hockey') hockeyPress();
+    else if (id === 'soccer') soccerSlide();
     else arcadePress(pongDir());
   });
   const releaseArcadeButton = (event) => {
     const button = event.target.closest?.('[data-act="arcade-dir"]');
     const id = arcade?.state?.id;
-    if (!button || (id !== 'pong' && id !== 'hockey')) return;
+    if (!button || (id !== 'pong' && id !== 'hockey' && id !== 'soccer')) return;
     const dir = button.dataset.dir || '';
     if (!arcadeButtons.has(dir)) return;
     arcadeButtons.delete(dir);
     if (id === 'hockey') hockeyPress();
+    else if (id === 'soccer') soccerSlide();
     else arcadePress(pongDir());
   };
   document.addEventListener('pointerup', releaseArcadeButton);
@@ -15175,10 +15243,6 @@ function bind() {
     if (event.target.id !== 'search-add-q' && event.target.id !== 'search-add-label') return;
     event.preventDefault();
     addSearchTerm();
-  });
-  $('login-tour')?.addEventListener('click', () => {
-    startBrowse();
-    openTour(0);
   });
   $('tour-next')?.addEventListener('click', () => stepTour(1));
   $('tour-back')?.addEventListener('click', () => stepTour(-1));
@@ -15500,20 +15564,6 @@ function bind() {
       }
       aiComposerText = '';
       askOnPage(text);
-    }
-    if (event.target.id === 'ai-inline') {
-      event.preventDefault();
-      const text = event.target.querySelector('input')?.value.trim() || '';
-      if (!text) return;
-      if (!aiReady(activeAi())) {
-        toast('AI Assist could not start. Add a key or a local model.');
-        openAiSettings();
-        return;
-      }
-      aiPending = text;
-      aiPendingNote = 'Home';
-      if (parseHash()[0] === 'ai') showAi();
-      else location.hash = '#/ai';
     }
     if (event.target.id === 'ai-form') saveAiForm(event);
     if (event.target.id === 'ai-local-form') saveLocalForm(event);
@@ -16091,7 +16141,6 @@ async function settleSession(result) {
 
 const DESIGN_KEY = 'libresky.design';
 const AI_CHECK_POST = 'You are AI Assist in LibreSky. Check the post you are given. Say what it is about, note claims you cannot verify from the text alone, and keep it to one short paragraph. Do not invent sources, names, or events. Plain text.';
-const AI_CHECK_PROFILE = 'You are AI Assist in LibreSky. Check the profile you are given. Describe how the account presents itself from the name, handle, and bio only. Do not invent a biography, job, or location. One short paragraph. Plain text.';
 
 function designOn() {
   try { return sessionStorage.getItem(DESIGN_KEY) === '1'; } catch { return false; }
@@ -16214,29 +16263,6 @@ async function checkPostAi(node) {
       { role: 'system', content: AI_CHECK_POST },
       { role: 'user', content: body || 'This post has no text.' },
     ], AbortSignal.timeout ? AbortSignal.timeout(AI_TIMEOUT_MS) : undefined, 'Post');
-    paintAiNote(panel, token, answer, false);
-  } catch (error) {
-    const message = error?.name === 'AbortError' ? 'The check took too long.' : (error.message || 'The check did not finish.');
-    paintAiNote(panel, token, message, true);
-  }
-}
-
-async function checkProfileAi() {
-  const profile = shownProfile;
-  const saved = activeAi();
-  const header = document.querySelector('#view .profile');
-  if (!profile || !header || !aiReady(saved)) return;
-  const { panel, token } = aiNote(header);
-  const lines = [
-    profile.displayName || '',
-    profile.handle ? `@${profile.handle}` : '',
-    profile.description || '',
-  ].filter(Boolean).join('\n');
-  try {
-    const answer = await askAi(saved, [
-      { role: 'system', content: AI_CHECK_PROFILE },
-      { role: 'user', content: lines || 'This profile has no name or bio.' },
-    ], AbortSignal.timeout ? AbortSignal.timeout(AI_TIMEOUT_MS) : undefined, 'Profile');
     paintAiNote(panel, token, answer, false);
   } catch (error) {
     const message = error?.name === 'AbortError' ? 'The check took too long.' : (error.message || 'The check did not finish.');
@@ -16413,6 +16439,7 @@ async function boot() {
   syncToTop();
   if (signedIn()) closeGate();
   else if (offerSignIn()) openGate();
+  offerTour();
   document.getElementById('boot-error')?.remove();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {

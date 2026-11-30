@@ -730,7 +730,7 @@ const CALL_OFFER = /^!ls call (offer|answer) (audio|video) ([234567abcdefghijklm
 const CALL_GROUP = /^!ls call group (audio|video) ([234567abcdefghijklmnopqrstuvwxyz]{13}) room ([a-z2-9]{8,24})$/;
 const CALL_STOP = /^!ls call (decline|end)(?: ([234567abcdefghijklmnopqrstuvwxyz]{13}))?$/;
 const CALL_SDP = /^!ls call sdp (audio|video) ([234567abcdefghijklmnopqrstuvwxyz]{13}) (\d+)\/(\d+) ([A-Za-z0-9_-]+)$/;
-const PLAY_LINE = /^!ls play (pong|snakes|hockey) ([a-z2-9]{8,24}) invite$/;
+const PLAY_LINE = /^!ls play (pong|snakes|hockey|soccer) ([a-z2-9]{8,24}) invite$/;
 
 const GAME_LINE = /^!ls game ([234567abcdefghijklmnopqrstuvwxyz]{13}) (chess|checkers|reversi|fox|break) (invite|accept|decline|move|resign|draw|yes|no)(?: ([a-z0-9-]{1,80}))?$/;
 

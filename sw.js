@@ -1,4 +1,4 @@
-const CACHE = 'libresky-2026-11-30-status';
+const CACHE = 'libresky-2026-11-30-table';
 
 const SHELL = [
   './',

@@ -8,7 +8,10 @@ Dates follow the days the work landed in the repository. The next pass is due af
 
 - The Calls page no longer opens with a paragraph. The handle field and the chats are the page.
 - Hockey does not leave the puck trapped between a mallet and the wall.
-- The check beside Debug shows Basic or Supporter when this account already has one. Get verified is added only when it does not. The check is bought once.
+- The check beside Debug follows the same marks as a name. A sociallydead.me handle is red. A Bluesky check is gold. Any other domain handle is green and already verified. Another verifier is blue. Basic is green. Supporter is orange. On a profile, that check shows the profile. Get verified stays only when none of those apply. The check is bought once.
+- Edit profile stays in the profile menu and in profile settings. The profile header no longer carries Edit profile or AI Assist. Ask with @ai. Home has no separate ask line.
+- The tour starts after the sign-in card. The photo stays put. The sign-in sheet is what scrolls.
+- Games adds Table soccer. Left and right pick a line. Up and down slide it. Play the computer, or one other person. First to five.
 - Page actions sit in the header as icons. Messages puts New group, Mark all as read, and Remove deleted accounts there. Notifications puts Follow all back there. A chat puts voice and video there. A group chat keeps its actions as an icon row. Hover a button to read it.
 - Articles in the left column opens a new article. On a phone, New article is in More.
 - A video with a description sits on the left and the description sits on the right. A link card does the same with its picture. A very narrow screen stacks them.

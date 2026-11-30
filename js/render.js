@@ -178,6 +178,32 @@ export function certOf(actor) {
   return certLevel(actor);
 }
 
+/**
+ * One status for the top check. The name can show several marks.
+ * Red is a sociallydead.me handle, and it replaces the green domain check.
+ * A paid Supporter check stays orange.
+ * Gold is Bluesky. Green is any other domain. Blue is another verifier.
+ * Basic is green when none of those apply.
+ */
+export function verifyFace(actor) {
+  if (!actor) return { kind: '', label: 'Get verified', level: 0 };
+  const verification = actor.verification || {};
+  const trusted = verification.trustedVerifierStatus === 'valid';
+  const bluesky = trusted || verification.verifiedStatus === 'valid';
+  const admin = adminHandle(actor);
+  const domain = !admin && domainVerified(actor);
+  const others = otherVerifiers(actor);
+  const cert = certLevel(actor);
+  if (admin) return { kind: 'admin', label: 'Admin', level: cert };
+  if (cert === 5) return { kind: 'supporter', label: 'Supporter', level: 5 };
+  if (bluesky) return { kind: 'official', label: trusted ? 'Trusted verifier' : 'Verified', level: cert };
+  if (domain) return { kind: 'domain', label: 'Verified', level: cert };
+  if (others.length) return { kind: 'other', label: 'Verified', level: cert };
+  if (cert === 1) return { kind: 'basic', label: 'Basic', level: 1 };
+  if (cert >= 2 && cert <= 4) return { kind: 'basic', label: `Level ${cert}`, level: cert };
+  return { kind: '', label: 'Get verified', level: 0 };
+}
+
 function certLevel(actor) {
   const direct = Number(actor?.cert);
   if (direct === 1 || direct === 2 || direct === 3 || direct === 4 || direct === 5) return direct;
@@ -1222,7 +1248,7 @@ function messagePreview(message) {
   }
   const play = parsePlayMessage(message.text);
   if (play) {
-    const playNames = { pong: 'Pong', snakes: 'Snakes', hockey: 'Hockey' };
+    const playNames = { pong: 'Pong', snakes: 'Snakes', hockey: 'Hockey', soccer: 'Table soccer' };
     return `${playNames[play.game] || 'Game'} invite`;
   }
   const call = parseCallMessage(message.text);
