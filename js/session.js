@@ -126,6 +126,20 @@ export function signedIn() {
   return Boolean(oauth || password?.accessJwt);
 }
 
+/** A saved Bluesky login can no longer be refreshed. Signing in again replaces it. */
+export function sessionLost(message) {
+  const text = String(message || '').toLowerCase();
+  if (!text) return false;
+  return text.includes('deleted by another process')
+    || text.includes('session was revoked')
+    || text.includes('sign-in expired')
+    || text.includes('no refresh token available')
+    || text.includes('stored session sub mismatch')
+    || text.includes('token set sub mismatch')
+    || text.includes('expiredtoken')
+    || text.includes('token has expired');
+}
+
 export function mutedWords() {
   const list = readJson(MUTED_KEY);
   return Array.isArray(list) ? list.filter((word) => typeof word === 'string' && word.trim()) : [];

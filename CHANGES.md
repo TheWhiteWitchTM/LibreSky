@@ -6,6 +6,7 @@ Dates follow the days the work landed in the repository. The next pass is due af
 
 ## 8 December 2026
 
+- A sign-in that expired, or was deleted by another tab, opens the sign-in sheet again. The account stays in the list. Sign in to bring it back. Another saved account keeps the app open behind that sheet.
 - LibreSky checks in about once a minute so you stay shown as online. If the server is down, that check stays quiet and you stay signed in.
 - Table soccer plays like a table. The rods reach both halves. Space, or Kick, sends the ball. The computer misses. First to five.
 - Games adds Five in a row. Place a stone. Five in a line wins. Play the computer, or one other person. It sits with the other games, under Table soccer.

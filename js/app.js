@@ -71,6 +71,7 @@ import {
   saveDraft,
   setActiveDid,
   setLastHandle,
+  sessionLost,
   setOauth,
   setPassword,
   setSoundPrefs,
@@ -265,7 +266,18 @@ function toast(message) {
 
 function showError(message, title = 'That did not work') {
   const text = String(message || '').trim() || 'Something went wrong.';
+  if (sessionLost(text)) {
+    if (!$('login')?.open && !recoverPromise) recoverLostSession(reloginEntry || sessionEntry());
+    return;
+  }
+  paintFail(text, title, false);
+}
+
+function paintFail(message, title = 'That did not work', signIn = false) {
+  const text = String(message || '').trim() || 'Something went wrong.';
   const dialog = $('fail');
+  const actions = $('fail-actions');
+  if (actions) actions.hidden = !signIn;
   if (!dialog) {
     toast(text);
     return;
@@ -279,6 +291,119 @@ function showError(message, title = 'That did not work') {
   } catch {
     toast(text);
   }
+}
+
+const RELOGIN_NOTE = 'That sign-in ended. Sign in again to bring this account back.';
+let reloginEntry = null;
+let recoverPromise = null;
+let recovering = false;
+let switchLock = 0;
+
+function sessionEntry(did = getOauth()?.sub || getPassword()?.did || '') {
+  if (!did) return null;
+  return listAccounts().find((item) => item.did === did) || {
+    did,
+    kind: getPassword()?.did === did ? 'password' : 'oauth',
+    handle: '',
+  };
+}
+
+function paintRelogin(entry) {
+  const handle = String(entry?.handle || '').replace(/^@/, '');
+  const input = $('login-handle');
+  if (input) input.value = handle;
+  const password = $('login-password');
+  if (password) password.value = '';
+  const error = $('login-error');
+  if (error) {
+    error.hidden = false;
+    error.textContent = RELOGIN_NOTE;
+  }
+  const box = $('app-password-box');
+  if (box) box.hidden = entry?.kind !== 'password';
+  input?.focus();
+}
+
+function attemptLoginDialog() {
+  const dialog = $('login');
+  if (!dialog) return false;
+  if (dialog.open) return true;
+  const fail = $('fail');
+  if (fail?.open) fail.close();
+  paintLoginDownloads();
+  dialog.hidden = false;
+  try {
+    dialog.showModal();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function openLoginDialog() {
+  if (attemptLoginDialog()) return Promise.resolve(true);
+  document.querySelectorAll('dialog[open]').forEach((node) => {
+    if (node.id !== 'login') node.close();
+  });
+  if (attemptLoginDialog()) return Promise.resolve(true);
+  // A dialog that just closed cannot open another modal in the same turn.
+  return new Promise((resolve) => {
+    setTimeout(() => resolve(attemptLoginDialog()), 0);
+  });
+}
+
+async function offerSessionLogin(entry) {
+  const lost = entry?.did ? entry : reloginEntry;
+  if (!signedIn()) {
+    armTour();
+    document.documentElement.dataset.signedOut = '1';
+  }
+  const opened = await openLoginDialog();
+  if (opened) paintRelogin(lost);
+  return opened;
+}
+
+async function doRecover(entry) {
+  const oauthDid = getOauth()?.sub || '';
+  const passwordDid = getPassword()?.did || '';
+  const lost = entry?.did ? entry : (reloginEntry?.did ? reloginEntry : sessionEntry(oauthDid || passwordDid));
+  const lostDid = lost?.did || '';
+  if (lost?.did) reloginEntry = lost;
+  if (lostDid && oauthDid === lostDid) {
+    setOauth(null);
+    api.clearAppPassAdmin(lostDid);
+  }
+  if (lostDid && passwordDid === lostDid) setPassword(null);
+  if (!signedIn()) {
+    me.profile = null;
+    const next = listAccounts().find((item) => item.did && item.did !== lostDid);
+    if (next && !switchLock) {
+      try {
+        await useAccount(next);
+        document.documentElement.removeAttribute('data-signed-out');
+        route();
+      } catch {
+        updateAccount();
+      }
+    } else {
+      updateAccount();
+    }
+  }
+  if (await offerSessionLogin(reloginEntry)) return;
+  paintFail(RELOGIN_NOTE, 'Sign in again', true);
+}
+
+function recoverLostSession(entry) {
+  if (recoverPromise) return recoverPromise;
+  const error = $('login-error');
+  if ($('login')?.open && error && !error.hidden && error.textContent === RELOGIN_NOTE) return Promise.resolve();
+  if (entry?.did) reloginEntry = entry;
+  recovering = true;
+  recoverPromise = doRecover(reloginEntry).finally(() => {
+    recovering = false;
+    if (!$('login')?.open) recoverPromise = null;
+  });
+  return recoverPromise;
 }
 
 let postedTimer = 0;
@@ -14992,7 +15117,6 @@ async function useAccount(entry) {
     setPassword(session);
     const ok = await api.ensurePasswordSession();
     if (!ok) {
-      forgetAccount(entry.did);
       setPassword(null);
       throw new Error('That sign-in expired. Add the account again.');
     }
@@ -15012,10 +15136,12 @@ async function switchAccount(did) {
     if (parseHash()[0] !== 'settings') location.hash = '#/';
     return;
   }
+  switchLock += 1;
   rememberCurrent();
   const previous = listAccounts().find((item) => item.did === myDid());
   const entry = listAccounts().find((item) => item.did === did);
   if (!entry) {
+    switchLock -= 1;
     toast('That account is not saved on this browser.');
     return;
   }
@@ -15026,10 +15152,16 @@ async function switchAccount(did) {
     route();
     toast(`Signed in as @${me.profile?.handle || entry.handle || 'account'}`);
   } catch (error) {
-    showError(error.message || 'Could not switch accounts.');
     if (previous && previous.did !== did) {
       try { await useAccount(previous); } catch { /* the previous session stays saved */ }
     }
+    if (sessionLost(error?.message)) {
+      await recoverLostSession(entry);
+      return;
+    }
+    showError(error.message || 'Could not switch accounts.');
+  } finally {
+    switchLock -= 1;
   }
 }
 
@@ -15607,9 +15739,16 @@ function bind() {
   $('login-signup').addEventListener('click', startSignup);
   $('login-password-btn').addEventListener('click', startPassword);
   $('login-browse')?.addEventListener('click', () => startBrowse());
+  $('fail-signin')?.addEventListener('click', () => {
+    recoverLostSession(reloginEntry || sessionEntry());
+  });
   $('login').addEventListener('close', () => {
     $('login').hidden = true;
     clearLoginDownloads();
+    if (!recovering) {
+      recoverPromise = null;
+      reloginEntry = null;
+    }
     if (signedIn()) return;
     rememberBrowse();
     document.documentElement.removeAttribute('data-signed-out');
@@ -16411,7 +16550,6 @@ async function settleSession(result) {
       setActiveDid(entry.did);
       return;
     } catch {
-      forgetAccount(entry.did);
       setPassword(null);
     }
   } else if (entry?.kind === 'oauth' && client) {
@@ -16674,6 +16812,11 @@ function within(work, ms) {
 }
 
 async function boot() {
+  api.setSessionLost((error) => {
+    if (recoverPromise) return;
+    const did = error?.sub || error?.did || '';
+    recoverLostSession(did ? sessionEntry(did) : sessionEntry());
+  });
   applyDesign(designOn());
   applyA11y(a11yPrefs());
   setupCall({
@@ -16702,26 +16845,8 @@ async function boot() {
       onSessionDeleted(sub) {
         const current = getOauth()?.sub || '';
         if (!current || sub !== current) return;
-        setOauth(null);
-        api.clearAppPassAdmin(current);
-        forgetAccount(current);
-        const next = listAccounts()[0];
-        if (next) {
-          useAccount(next).then(() => {
-            closeGate();
-            route();
-            toast('Your Bluesky session ended. Switched accounts.');
-          }).catch(() => {
-            me.profile = null;
-            updateAccount();
-            openGate();
-          });
-          return;
-        }
-        me.profile = null;
-        updateAccount();
-        toast('Your Bluesky session ended. Sign in again.');
-        openGate();
+        const entry = listAccounts().find((item) => item.did === sub) || { did: sub, kind: 'oauth', handle: '' };
+        return recoverLostSession(entry);
       },
     });
     result = await within(client.init(), left());

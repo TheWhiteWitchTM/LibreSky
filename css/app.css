@@ -4248,6 +4248,9 @@ html.tour-open body { overflow: hidden; }
 .ai-check .ico { width: 16px; height: 16px; }
 #fail { width: min(440px, calc(100vw - 24px)); }
 .fail-body { margin: 0; padding: 4px 18px 18px; white-space: pre-wrap; }
+.fail-actions { display: flex; justify-content: flex-end; padding: 0 18px 18px; }
+.fail-actions[hidden] { display: none; }
+#fail:has(.fail-actions:not([hidden])) .fail-body { padding-bottom: 8px; }
 #debug-log {
   width: min(560px, calc(100vw - 24px));
   border: 1px solid color-mix(in srgb, var(--border) 55%, var(--text-2));

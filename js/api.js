@@ -1,4 +1,4 @@
-import { currentDid, getOauth, getPassword, setPassword } from './session.js';
+import { currentDid, getOauth, getPassword, sessionLost, setPassword } from './session.js';
 import { applyShortLinks, bskyPostParts, pageCard, plainFacets, splitAtUri, xStatusParts } from './util.js';
 import {
   BlockRecord,
@@ -200,6 +200,20 @@ async function refreshPassword() {
   return refreshLock;
 }
 
+let onSessionLost = () => {};
+
+/** The app opens sign-in again when a saved session can no longer be used. */
+export function setSessionLost(fn) {
+  onSessionLost = typeof fn === 'function' ? fn : () => {};
+}
+
+function noteSessionLost(error) {
+  const message = typeof error === 'string' ? error : error?.message;
+  if (!sessionLost(message)) return;
+  const notice = typeof error === 'string' ? new Error(error) : error;
+  try { onSessionLost(notice); } catch { /* the failed request still reports itself */ }
+}
+
 export async function xrpc(ns, options = {}) {
   const method = options.method || (options.body !== undefined || options.blob ? 'POST' : 'GET');
   const path = xrpcPath(ns, options.params);
@@ -211,13 +225,18 @@ export async function xrpc(ns, options = {}) {
   if (oauth) {
     if (options.blob) headers.set('Content-Type', options.blob.type || 'application/octet-stream');
     else if (options.body !== undefined) headers.set('Content-Type', 'application/json');
-    const res = await oauth.fetchHandler(path, {
-      method,
-      headers,
-      body: options.blob || (options.body !== undefined ? JSON.stringify(options.body) : undefined),
-      signal: options.signal,
-    });
-    return readXrpcResponse(res);
+    try {
+      const res = await oauth.fetchHandler(path, {
+        method,
+        headers,
+        body: options.blob || (options.body !== undefined ? JSON.stringify(options.body) : undefined),
+        signal: options.signal,
+      });
+      return readXrpcResponse(res);
+    } catch (error) {
+      noteSessionLost(error);
+      throw error;
+    }
   }
 
   const base = password ? password.pds.replace(/\/$/, '') : PUBLIC;
@@ -242,8 +261,14 @@ export async function xrpc(ns, options = {}) {
     if (alt.ok) res = alt;
   }
   if (res.status === 401 && password && !options.retried) {
+    const expiredDid = password.did || '';
     const refreshed = await refreshPassword();
     if (refreshed) return xrpc(ns, { ...options, retried: true });
+    if (!getPassword()) {
+      const lost = new Error('That sign-in expired. Add the account again.');
+      lost.did = expiredDid;
+      noteSessionLost(lost);
+    }
   }
   return readXrpcResponse(res);
 }
