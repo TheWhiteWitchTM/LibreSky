@@ -1,4 +1,4 @@
-const CACHE = 'libresky-2026-12-08-play';
+const CACHE = 'libresky-2026-12-08-bell';
 
 const SHELL = [
   './',

@@ -78,7 +78,7 @@ import {
   soundPrefs,
 } from './session.js';
 import { AI_SYSTEM, AI_TIMEOUT_MS, activeAi, aiLog, aiReady, aiSource, askAi, clearAiLog, clearLocalAi, cloudProviders, detectLocalServers, draftRewriteMessages, fitDraft, listRemoteAi, loadAi, loadLocalAi, localRuntimeName, onDesktopApp, prepareAi, providerById, removeRemoteAi, resolveAi, saveLocalAi, setActiveRemote, setAiSource, subscribeAiLog } from './ai.js';
-import { accountGone, aiTag, applyShortLinks, caretToken, caretWord, convoIsRequest, convoUnread, escapeHtml, followBackDue, followCleanupMatch, followSpam, forceStyles, fullCount, graphemeLength, groupInfo, hostOf, joinCodeFromText, latestGroupCall, liveStatusActive, liveUriAllowed, memberRole, messageSender, messagesForConvo, needsFollowBack, normalizeSentMessage, notesHaveFollowBack, omitTrailingPostLink, ownUnread, parseCallMessage, parseGameMessage, parseHash, parsePlayMessage, parseShareMessage, partitionConvos, playLine, postHash, profileHash, replyTargets, richText, shouldFollowBack, streamPlayer, styleFlags, tagFromQuery, timeAgo, toShortUrl, toggleStyle, trailingUrl, trimLink, withoutTrailingUrl } from './util.js';
+import { accountGone, aiTag, applySettledConvos, applyShortLinks, caretToken, caretWord, convoIsRequest, convoUnread, escapeHtml, followBackDue, followCleanupMatch, followSpam, forceStyles, fullCount, graphemeLength, groupInfo, hostOf, joinCodeFromText, latestGroupCall, liveStatusActive, liveUriAllowed, memberRole, messageSender, messagesForConvo, needsFollowBack, normalizeSentMessage, notesHaveFollowBack, omitTrailingPostLink, ownUnread, parseCallMessage, parseGameMessage, parseHash, parsePlayMessage, parseShareMessage, partitionConvos, playLine, postHash, profileHash, replyTargets, richText, shouldFollowBack, streamPlayer, styleFlags, tagFromQuery, timeAgo, toShortUrl, toggleStyle, trailingUrl, trimLink, withoutTrailingUrl } from './util.js';
 import { activeMatch, applyMove, boardView, chooseMove, describe, flipped, gameById, gameLine, gamesPageHtml, logHtml, pickSquare, promoHtml, replayGame, resultOf, startGame } from './games.js';
 import { arcadeCues, arcadeTitle, drawArcade, isArcade, queueDir, queueHockey, queuePong, queueSoccer, startHockey, startPong, startSnakes, startSoccer, stepHockey, stepPong, stepSnakes, stepSoccer } from './arcade.js';
 import { gifDescription, gifRecordUrl, isAnimatedGif } from './gif.js';
@@ -180,6 +180,40 @@ function rememberConvos(rows) {
   (rows || []).forEach((row) => {
     if (row?.id) convoById.set(row.id, row);
   });
+}
+
+const settledRequests = new Map();
+
+function settleRequest(id, outcome) {
+  if (!id || (outcome !== 'accepted' && outcome !== 'deleted')) return;
+  settledRequests.set(id, outcome);
+  if (outcome === 'deleted') {
+    convoById.delete(id);
+    return;
+  }
+  const cached = convoById.get(id);
+  if (cached) convoById.set(id, { ...cached, status: 'accepted' });
+}
+
+function noteRequestAccepted(convoId) {
+  settleRequest(convoId, 'accepted');
+  const view = $('view');
+  if (view?.dataset.convoStatus === 'request') view.dataset.convoStatus = 'accepted';
+  view?.querySelector('.request-banner')?.remove();
+  dropRequestRow(convoId);
+}
+
+function dropRequestRow(id) {
+  const root = $('view');
+  if (!root || !id) return;
+  root.querySelectorAll('[data-convo]').forEach((node) => {
+    if (node.dataset.convo !== id) return;
+    if (node.dataset.act !== 'accept-convo' && node.dataset.act !== 'decline-convo') return;
+    node.closest('.person')?.remove();
+  });
+  if (parseHash()[1] === 'requests' && !root.querySelector('.person')) {
+    root.innerHTML = emptyHtml('No message requests', 'When someone you have not accepted messages you, it shows up here.');
+  }
 }
 let suggestTimer = 0;
 let suggestSeq = 0;
@@ -1101,7 +1135,7 @@ async function fillMissingRequests(parts, reported, accepted) {
     const extra = await laterAcceptedRequests(accepted);
     const seen = new Set(parts.requests.map((row) => row.id));
     extra.forEach((row) => {
-      if (!row?.id || seen.has(row.id)) return;
+      if (!row?.id || seen.has(row.id) || settledRequests.has(row.id)) return;
       seen.add(row.id);
       parts.requests.push({ ...row, status: 'request' });
       parts.main = parts.main.filter((item) => item.id !== row.id);
@@ -1110,11 +1144,11 @@ async function fillMissingRequests(parts, reported, accepted) {
   listed = parts.requests.length + parts.joins.length;
   if (reported <= listed) return parts;
   const known = new Set([...parts.requests, ...parts.main].map((row) => row.id));
-  const ids = (await requestIdsFromLog()).filter((id) => !known.has(id)).slice(0, 10);
+  const ids = (await requestIdsFromLog()).filter((id) => !known.has(id) && !settledRequests.has(id)).slice(0, 10);
   const views = await Promise.all(ids.map((id) => api.getConvoView(id).catch(() => null)));
   views.forEach((wrap) => {
     const convo = wrap?.convo;
-    if (!convo?.id || known.has(convo.id)) return;
+    if (!convo?.id || known.has(convo.id) || settledRequests.has(convo.id)) return;
     if (!convoIsRequest(convo)) return;
     known.add(convo.id);
     parts.requests.push({ ...convo, status: 'request' });
@@ -1133,17 +1167,20 @@ async function loadConvoPages() {
   const reported = Number(unread?.unreadRequestConvos) || 0;
   if (!accepted && !legacy && !fresh) {
     const all = await api.listConvos().catch(() => ({ convos: [] }));
-    const parts = partitionConvos({ accepted: all, legacyRequests: null, requestItems: null });
+    const parts = applySettledConvos({ ...partitionConvos({ accepted: all, legacyRequests: null, requestItems: null }), reported }, settledRequests);
     rememberConvos(parts.main);
     rememberConvos(parts.requests);
-    return { ...parts, reported };
+    return parts;
   }
-  let parts = partitionConvos({ accepted, legacyRequests: legacy, requestItems: fresh });
+  let parts = applySettledConvos({ ...partitionConvos({ accepted, legacyRequests: legacy, requestItems: fresh }), reported }, settledRequests);
   const listed = parts.requests.length + parts.joins.length;
-  if (reported > listed) parts = await fillMissingRequests(parts, reported, accepted);
+  if (parts.reported > listed) {
+    const filled = await fillMissingRequests(parts, parts.reported, accepted);
+    parts = applySettledConvos({ ...filled, reported }, settledRequests);
+  }
   rememberConvos(parts.main);
   rememberConvos(parts.requests);
-  return { ...parts, reported };
+  return parts;
 }
 
 function paintIncomingBar(offer) {
@@ -2946,8 +2983,7 @@ async function ensureChatAccepted() {
   if ($('view')?.dataset.convoStatus !== 'request' || !convoId) return true;
   try {
     await api.acceptConvo(convoId);
-    if ($('view')) $('view').dataset.convoStatus = 'accepted';
-    $('view')?.querySelector('.request-banner')?.remove();
+    noteRequestAccepted(convoId);
     return true;
   } catch (error) {
     showError(error.message);
@@ -3265,6 +3301,11 @@ async function showMessages(convoId) {
     ]);
     if (token !== generation) return;
     const convo = convoWrap?.convo || (convoWrap?.id ? convoWrap : null) || cached || null;
+    if (settledRequests.get(convoId) === 'deleted') {
+      location.hash = '#/messages/requests';
+      return;
+    }
+    if (convo && settledRequests.get(convoId) === 'accepted') convo.status = 'accepted';
     if (convo?.id) rememberConvos([convo]);
     if (!data && !convo) throw loadError || new Error('Could not open that chat.');
     const group = groupInfo(convo);
@@ -3991,7 +4032,7 @@ function profileBell(profile) {
   if (profile.viewer?.blocking) return '';
   const on = postsNotified(profile);
   const label = on ? 'Stop post notifications' : 'Notify on new posts';
-  return `<button type="button" class="profile-bell${on ? ' on' : ''}" data-act="profile-posts" aria-pressed="${on ? 'true' : 'false'}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${icon('bell')}</button>`;
+  return `<button type="button" class="profile-bell${on ? ' on' : ''}" data-act="profile-posts" aria-pressed="${on ? 'true' : 'false'}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${icon(on ? 'bell-check' : 'bell-plus')}</button>`;
 }
 
 function profileAction(profile) {
@@ -4482,7 +4523,7 @@ function openProfileMenu(anchor) {
     items.push({
       id: 'profile-posts',
       label: postsNotified(profile) ? 'Stop post notifications' : 'Notify on new posts',
-      icon: 'bell',
+      icon: postsNotified(profile) ? 'bell-check' : 'bell-plus',
     });
   }
   if (!mine && signedIn()) {
@@ -11535,8 +11576,7 @@ async function deliverChat(convoId, text) {
   rememberWords(text);
   if ($('view')?.dataset.convoStatus === 'request') {
     await api.acceptConvo(convoId);
-    if ($('view')) $('view').dataset.convoStatus = 'accepted';
-    $('view')?.querySelector('.request-banner')?.remove();
+    noteRequestAccepted(convoId);
   }
   const sent = await api.sendMessage(convoId, text);
   const message = normalizeSentMessage(sent, text, myDid());
@@ -12283,10 +12323,7 @@ async function handleChromeAct(act, event) {
     clearCallRow(button);
     if (requested && convoId) {
       api.acceptConvo(convoId).then(() => {
-        if ($('view')) {
-          $('view').dataset.convoStatus = 'accepted';
-          $('view').querySelector('.request-banner')?.remove();
-        }
+        noteRequestAccepted(convoId);
       }).catch(() => {});
     }
     const joining = button?.dataset.group === '1'
@@ -12380,10 +12417,7 @@ async function handleChromeAct(act, event) {
     const requested = $('view')?.dataset.convoStatus === 'request';
     if (requested && convoId) {
       api.acceptConvo(convoId).then(() => {
-        if ($('view')) {
-          $('view').dataset.convoStatus = 'accepted';
-          $('view').querySelector('.request-banner')?.remove();
-        }
+        noteRequestAccepted(convoId);
       }).catch(() => {});
     }
     acceptShare({
@@ -12429,16 +12463,17 @@ async function handleChromeAct(act, event) {
     event.preventDefault();
     const id = button?.dataset.convo;
     if (!id) return true;
+    const row = button.closest('.person, .request-banner');
+    row?.querySelectorAll('button').forEach((node) => { node.disabled = true; });
     try {
       await api.acceptConvo(id);
+      noteRequestAccepted(id);
       toast('Request accepted');
-      if (parseHash()[1] === 'requests') route();
-      else if ($('view')) {
-        $('view').dataset.convoStatus = 'accepted';
-        $('view').querySelector('.request-banner')?.remove();
-      }
       refreshBadge();
-    } catch (error) { showError(error.message); }
+    } catch (error) {
+      showError(error.message);
+      row?.querySelectorAll('button').forEach((node) => { node.disabled = false; });
+    }
     return true;
   }
   if (act === 'decline-convo') {
@@ -12446,13 +12481,20 @@ async function handleChromeAct(act, event) {
     const id = button?.dataset.convo;
     if (!id) return true;
     if (!window.confirm('Delete this message request?')) return true;
+    const row = button.closest('.person, .request-banner');
+    row?.querySelectorAll('button').forEach((node) => { node.disabled = true; });
     try {
       await api.leaveConvo(id);
+      settleRequest(id, 'deleted');
       toast('Request deleted');
       refreshBadge();
-      if (parseHash()[1] === id) location.hash = '#/messages/requests';
-      else route();
-    } catch (error) { showError(error.message); }
+      const [page, openId] = parseHash();
+      if (page === 'messages' && openId === id) location.hash = '#/messages/requests';
+      else dropRequestRow(id);
+    } catch (error) {
+      showError(error.message);
+      row?.querySelectorAll('button').forEach((node) => { node.disabled = false; });
+    }
     return true;
   }
   if (act === 'withdraw-join') {

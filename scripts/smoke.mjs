@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { AI_PROVIDERS, activeAi, adoptLocalFromCloud, aiFromPreference, aiPreference, aiReady, aiSource, chatExtras, claimLegacyAi, clearAi, clearLocalAi, cloudProviders, draftRewriteMessages, fallbackAi, fitDraft, listRemoteAi, loadAi, loadLocalAi, localModelNames, localProbes, localRuntimeName, prepareAi, removeRemoteAi, replyText, resolveAi, responsesBody, rewriteLocalUrl, saveAi, saveLocalAi, setActiveRemote, setAiSource } from '../js/ai.js';
 import { actorHtml, assistantHtml, callBannerHtml, callConvoHtml, callRequestHtml, callStartHtml, callToolsHtml, chatHeaderHtml, collectionCardHtml, convoHtml, feedHtml, hoverCardHtml, joinRequestHtml, linkPreviewHtml, messageHtml, notificationSubjects, notificationsHtml, packHtml, postHtml, profileHtml, articleCardHtml, articlePageHtml, presenceHtml, requestEntryHtml, requestPeople, resetPosts, setCerts, shareBannerHtml, shareFileHtml, speechText, trendsHtml, verifyFace } from '../js/render.js';
 import { applySavedFeeds, censusCall, facetsFor, inspectLink, savedFeedItems } from '../js/api.js';
-import { accountGone, aiTag, applyShortLinks, assembleCallSdp, assembleShareSdp, bskyPostParts, caretToken, caretWord, convoUnread, firstUrl, followCleanupMatch, followSpam, forceStyles, graphemeLength, messagesForConvo, normalizeConvoItem, normalizeSentMessage, omitTrailingPostLink, ownUnread, pageCard as pageSummary, parseCallMessage, parseShareMessage, partitionConvos, replyTargets, richText, shouldFollowBack, styleFlags, tagFromQuery, toShortUrl, toggleStyle, trailingUrl, trimLink, withoutTrailingUrl, xStatusParts } from '../js/util.js';
+import { accountGone, aiTag, applySettledConvos, applyShortLinks, assembleCallSdp, assembleShareSdp, bskyPostParts, caretToken, caretWord, convoUnread, firstUrl, followCleanupMatch, followSpam, forceStyles, graphemeLength, messagesForConvo, normalizeConvoItem, normalizeSentMessage, omitTrailingPostLink, ownUnread, pageCard as pageSummary, parseCallMessage, parseShareMessage, partitionConvos, replyTargets, richText, shouldFollowBack, styleFlags, tagFromQuery, toShortUrl, toggleStyle, trailingUrl, trimLink, withoutTrailingUrl, xStatusParts } from '../js/util.js';
+import { icon } from '../js/icons.js';
 import { emojiGroups, flagEmoji, POPULAR_EMOJI } from '../js/emoji.js';
 import { postInLanguages, readGoogleTranslation, saveTranslationPrefs, translationPrefs } from '../js/lang.js';
 import { callIsRequest, callMayRing, defaultSearchTabs, goldFeedGate, homeAllows, normalizeSearchTabs, SEARCH_LINKS, SEARCH_POSTS, searchAllows, settleSearchTabs, sortThreadReplies } from '../js/prefs.js';
@@ -24,8 +25,8 @@ assert.doesNotMatch(shellCss, /#login\s*\{[^}]*display:\s*flex/);
 assert.doesNotMatch(shellCss, /\.card img\s*\{[^}]*max-height:\s*180px/);
 assert.match(shellCss, /\.card img\s*\{[^}]*height:\s*auto/);
 assert.match(shellHtml, /<dialog id="login" hidden>/);
-assert.match(shellHtml, /app\.css\?v=20261208a/);
-assert.match(shellHtml, /app\.js\?v=20261208a/);
+assert.match(shellHtml, /app\.css\?v=20261208b/);
+assert.match(shellHtml, /app\.js\?v=20261208b/);
 assert.match(shellCss, /a\.card\.is-side > img,\s*a\.card\.is-side > \.card-shot \{\s*order:\s*1;/);
 assert.match(shellCss, /a\.card\.is-side \.card-body \{ order: 2;/);
 assert.match(shellCss, /\.media-row \.video \{\s*order:\s*1;/);
@@ -1710,6 +1711,33 @@ const nestedRequest = partitionConvos({
 });
 assert.equal(nestedRequest.requests[0].id, 'wrap');
 assert.equal(nestedRequest.requests[0].lastMessage.text, 'hi');
+const settledChats = applySettledConvos({
+  main: [{ id: 'a', status: 'accepted' }, { id: 'gone', status: 'accepted' }],
+  requests: [
+    { id: 'r', status: 'request' },
+    { id: 'gone', status: 'request' },
+    { id: 'fresh', status: 'request' },
+  ],
+  joins: [],
+  reported: 3,
+}, new Map([['r', 'accepted'], ['gone', 'deleted']]));
+assert.deepEqual(settledChats.requests.map((row) => row.id), ['fresh']);
+assert.deepEqual(settledChats.main.map((row) => row.id), ['r', 'a']);
+assert.equal(settledChats.main[0].status, 'accepted');
+assert.equal(settledChats.reported, 1);
+const clearedRequest = applySettledConvos({
+  main: [],
+  requests: [{ id: 'r', status: 'request' }],
+  joins: [],
+  reported: 1,
+}, new Map([['r', 'deleted']]));
+assert.equal(clearedRequest.requests.length, 0);
+assert.equal(clearedRequest.reported, 0);
+assert.match(icon('bell-plus'), /badge-mark/);
+assert.match(icon('bell-check'), /badge-disk/);
+assert.match(appSource, /icon\(on \? 'bell-check' : 'bell-plus'\)/);
+assert.match(appSource, /noteRequestAccepted\(id\)/);
+assert.match(appSource, /settleRequest\(id, 'deleted'\)/);
 assert.equal(normalizeConvoItem({ convoId: 'x1', members: [{ did: 'did:them' }] }).id, 'x1');
 assert.deepEqual(messagesForConvo({ messages: [{ text: 'new' }, { text: 'old' }] }, { lastMessage: { text: 'preview' } }).map((row) => row.text), ['old', 'new']);
 assert.equal(messagesForConvo({ messages: [] }, { lastMessage: { text: 'preview' } })[0].text, 'preview');

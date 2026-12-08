@@ -1822,9 +1822,16 @@ a.person.request-entry { width: 100%; }
   display: grid;
   place-items: center;
 }
-.profile-bell:hover,
-.profile-bell.on { background: var(--hover); }
-.profile-bell .ico { width: 18px; height: 18px; }
+.profile-bell:hover { background: var(--hover); }
+.profile-bell.on {
+  color: var(--blue);
+  border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
+}
+.profile-bell.on:hover { background: color-mix(in srgb, var(--blue) 20%, transparent); }
+.profile-bell .ico { width: 22px; height: 22px; }
+.profile-bell.on .badge-disk { fill: var(--blue); }
+.profile-bell.on .badge-mark { stroke: var(--on-blue); }
 .outline {
   border: 1px solid var(--border);
   background: transparent;

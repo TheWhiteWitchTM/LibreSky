@@ -497,6 +497,35 @@ export function partitionConvos({ accepted, legacyRequests, requestItems } = {})
   return { main, requests: [...incoming.values()], joins: [...joins.values()] };
 }
 
+// A handled request can linger in the server lists and the unread count.
+// Accepted chats move to the inbox. Deleted chats leave both lists.
+export function applySettledConvos(parts, settled) {
+  const decided = settled instanceof Map ? settled : new Map();
+  const main = Array.isArray(parts?.main) ? parts.main : [];
+  const requests = Array.isArray(parts?.requests) ? parts.requests : [];
+  const joins = Array.isArray(parts?.joins) ? parts.joins : [];
+  const raw = Math.max(0, Number(parts?.reported) || 0);
+  if (!decided.size) return { main, requests, joins, reported: raw };
+  const promoted = [];
+  const open = [];
+  requests.forEach((convo) => {
+    const outcome = decided.get(convo?.id);
+    if (outcome === 'deleted') return;
+    if (outcome === 'accepted') promoted.push({ ...convo, status: 'accepted' });
+    else open.push(convo);
+  });
+  const seen = new Set();
+  const nextMain = [];
+  promoted.concat(main).forEach((convo) => {
+    if (!convo?.id || seen.has(convo.id) || decided.get(convo.id) === 'deleted') return;
+    seen.add(convo.id);
+    nextMain.push(decided.get(convo.id) === 'accepted' ? { ...convo, status: 'accepted' } : convo);
+  });
+  const listed = open.length + joins.length;
+  const lag = Math.min(decided.size, Math.max(0, raw - listed));
+  return { main: nextMain, requests: open, joins, reported: raw - lag };
+}
+
 export function needsFollowBack(actor, selfDid = '') {
   const did = actor?.did || '';
   if (!did || (selfDid && did === selfDid)) return false;
