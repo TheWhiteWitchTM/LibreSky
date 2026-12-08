@@ -855,6 +855,8 @@ img { max-width: 100%; }
 .time::before { content: "· "; }
 .more { align-self: center; }
 .text { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; cursor: pointer; font-size: calc(15px * var(--post-scale)); }
+.translated-line { margin: 6px 0 0; font-size: 13px; color: var(--text-2); }
+.translated-line .text-btn { font-weight: 700; padding: 0; }
 .post .name { font-size: calc(15px * var(--post-scale)); }
 .post .handle, .post .time, .replying { font-size: calc(14px * var(--post-scale)); }
 .post-top .presence-line { flex: none; margin: 0; align-self: center; }
@@ -1809,6 +1811,20 @@ a.person.request-entry { width: 100%; }
 }
 .profile-more:hover { background: var(--hover); }
 .profile-more .ico { width: 18px; height: 18px; }
+.profile-bell {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  display: grid;
+  place-items: center;
+}
+.profile-bell:hover,
+.profile-bell.on { background: var(--hover); }
+.profile-bell .ico { width: 18px; height: 18px; }
 .outline {
   border: 1px solid var(--border);
   background: transparent;
@@ -3966,6 +3982,7 @@ a.collection .avatar::before, button.collection .avatar::before { font-size: 14p
   color: var(--text);
 }
 .arcade-pad .ico { width: 22px; height: 22px; }
+.arcade-pad .arcade-kick { width: auto; min-width: 64px; padding: 0 14px; font-weight: 800; }
 .game-head-actions .icon-btn {
   width: 36px;
   height: 36px;

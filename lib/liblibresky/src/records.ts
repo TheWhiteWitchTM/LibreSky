@@ -356,7 +356,7 @@ export function articlesFrom(records: readonly RepoRecord[]): ArticleItem[] {
 export const PRESENCE_FRESH_MS = 5 * 60 * 1000;
 
 /** How long the same status can wait before the client writes it again. */
-export const PRESENCE_PULSE_MS = 2 * 60 * 1000;
+export const PRESENCE_PULSE_MS = 60 * 1000;
 
 const PRESENCE_SKEW_MS = 2 * 60 * 1000;
 

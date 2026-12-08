@@ -46,6 +46,7 @@ const SAMPLES = {
   reversi: ['f5', 'd6', 'c5'],
   fox: ['b8-a7', 'e1-d2', 'd8-c7', 'd2-e3'],
   break: ['e2e3', 'd7d6', 'e3e4', 'd6d5'],
+  five: ['d4', 'e4', 'd5', 'e5', 'd6'],
 };
 const REASON = {
   checkmate: 'Checkmate',
@@ -59,6 +60,7 @@ const REASON = {
   trapped: 'The fox is trapped',
   escape: 'The fox got through',
   full: 'The board is full',
+  five: 'Five in a row',
 };
 
 export const GAMES = [
@@ -67,6 +69,7 @@ export const GAMES = [
   { id: 'reversi', name: 'Reversi', blurb: 'Flip a line of discs. Black starts. The higher count wins.', sides: [['b', 'Black'], ['w', 'White']] },
   { id: 'fox', name: 'Fox and hounds', blurb: 'Four hounds trap the fox. The fox wins by reaching the far rank.', sides: [['h', 'Hounds'], ['f', 'Fox']] },
   { id: 'break', name: 'Breakthrough', blurb: 'Race a pawn to the far rank. Capture on the diagonal.', sides: [['w', 'White'], ['b', 'Black']] },
+  { id: 'five', name: 'Five in a row', blurb: 'Place a stone. Five in a line wins. Black starts.', sides: [['b', 'Black'], ['w', 'White']] },
 ];
 
 export function gameById(id) {
@@ -79,7 +82,7 @@ export function opposite(game, side) {
 }
 
 export function flipped(game, you) {
-  const bottom = { chess: 'w', checkers: 'w', reversi: 'b', fox: 'f', break: 'w' }[game] || 'w';
+  const bottom = { chess: 'w', checkers: 'w', reversi: 'b', fox: 'f', break: 'w', five: 'b' }[game] || 'w';
   return you !== bottom;
 }
 
@@ -106,7 +109,7 @@ export function nameSq(name) {
 function lightPiece(game, piece) {
   if (!piece) return false;
   if (game === 'checkers') return piece === 'w' || piece === 'W';
-  if (game === 'reversi') return piece === 'w';
+  if (game === 'reversi' || game === 'five') return piece === 'w';
   if (game === 'fox') return piece === 'f';
   return piece === piece.toUpperCase();
 }
@@ -177,6 +180,7 @@ export function startGame(id) {
     board[nameSq('e1')] = 'f';
     return baseState('fox', board, 'h');
   }
+  if (id === 'five') return baseState('five', board, 'b');
   for (let file = 0; file < 8; file += 1) {
     board[at(file, 6)] = 'P';
     board[at(file, 7)] = 'P';
@@ -681,12 +685,119 @@ function breakEdges(state) {
   return edges;
 }
 
+function fiveRun(board, piece) {
+  const dirs = [[1, 0], [0, 1], [1, 1], [1, -1]];
+  for (let index = 0; index < 64; index += 1) {
+    if (board[index] !== piece) continue;
+    const file = fileOf(index);
+    const rank = rankTop(index);
+    for (let d = 0; d < dirs.length; d += 1) {
+      const [df, dr] = dirs[d];
+      let count = 1;
+      let f = file + df;
+      let r = rank + dr;
+      while (onBoard(f, r) && board[at(f, r)] === piece) {
+        count += 1;
+        f += df;
+        r += dr;
+      }
+      if (count >= 5) return true;
+    }
+  }
+  return false;
+}
+
+function fiveNear(board, index) {
+  if (!board.some(Boolean)) return ['d4', 'd5', 'e4', 'e5'].includes(sqName(index));
+  const file = fileOf(index);
+  const rank = rankTop(index);
+  for (let df = -2; df <= 2; df += 1) {
+    for (let dr = -2; dr <= 2; dr += 1) {
+      if (!df && !dr) continue;
+      if (!onBoard(file + df, rank + dr)) continue;
+      if (board[at(file + df, rank + dr)]) return true;
+    }
+  }
+  return false;
+}
+
+function fiveValue(board, piece) {
+  const opp = piece === 'b' ? 'w' : 'b';
+  const dirs = [[1, 0], [0, 1], [1, 1], [1, -1]];
+  let score = 0;
+  for (let index = 0; index < 64; index += 1) {
+    const file = fileOf(index);
+    const rank = rankTop(index);
+    for (let d = 0; d < dirs.length; d += 1) {
+      const [df, dr] = dirs[d];
+      let mine = 0;
+      let other = 0;
+      let open = true;
+      for (let n = 0; n < 5; n += 1) {
+        const f = file + df * n;
+        const r = rank + dr * n;
+        if (!onBoard(f, r)) {
+          open = false;
+          break;
+        }
+        const look = board[at(f, r)];
+        if (look === piece) mine += 1;
+        else if (look === opp) other += 1;
+      }
+      if (!open || (mine && other)) continue;
+      if (mine === 4) score += 400;
+      else if (mine === 3) score += 48;
+      else if (mine === 2) score += 8;
+      else if (mine === 1) score += 1;
+    }
+  }
+  return score;
+}
+
+function fiveEdges(state) {
+  const mine = state.turn === 'b' ? 'b' : 'w';
+  const opp = mine === 'b' ? 'w' : 'b';
+  const spots = [];
+  for (let index = 0; index < 64; index += 1) {
+    if (state.board[index]) continue;
+    if (fiveNear(state.board, index)) spots.push(index);
+  }
+  if (!spots.length) {
+    for (let index = 0; index < 64; index += 1) {
+      if (!state.board[index]) spots.push(index);
+    }
+  }
+  return spots.map((index) => {
+    const board = state.board.slice();
+    board[index] = mine;
+    const move = sqName(index);
+    const child = {
+      ...state,
+      board,
+      turn: state.turn === 'b' ? 'w' : 'b',
+      moves: state.moves.concat(move),
+      sans: state.sans.concat(move),
+      marks: [index],
+      note: '',
+    };
+    let rank = fiveValue(board, mine) - fiveValue(board, opp);
+    if (fiveRun(board, mine)) rank += 10000;
+    else {
+      const block = state.board.slice();
+      block[index] = opp;
+      if (fiveRun(block, opp)) rank += 5000;
+    }
+    return { move, path: [index], child, rank };
+  });
+}
+
 function edgesFor(state) {
   if (!state) return [];
   if (state.id === 'chess') return chessEdges(state);
   if (state.id === 'checkers') return checkersEdges(state);
   if (state.id === 'reversi') return reversiEdges(state);
   if (state.id === 'fox') return foxEdges(state);
+  if (state.id === 'five') return fiveEdges(state);
   if (state.id === 'break') return breakEdges(state);
   return [];
 }
@@ -764,6 +875,12 @@ export function resultOf(state) {
     if (foxEdges(state).length) return { over: false };
     return { over: true, winner: state.turn === 'f' ? 'h' : 'f', reason: state.turn === 'f' ? 'trapped' : 'blocked' };
   }
+  if (state.id === 'five') {
+    if (fiveRun(state.board, 'b')) return { over: true, winner: 'b', reason: 'five' };
+    if (fiveRun(state.board, 'w')) return { over: true, winner: 'w', reason: 'five' };
+    if (state.board.every(Boolean)) return { over: true, draw: true, reason: 'full' };
+    return { over: false };
+  }
   if (state.board.some((piece, index) => piece === 'P' && rankTop(index) === 0)) return { over: true, winner: 'w', reason: 'goal' };
   if (state.board.some((piece, index) => piece === 'p' && rankTop(index) === 7)) return { over: true, winner: 'b', reason: 'goal' };
   if (breakEdges(state).length) return { over: false };
@@ -831,6 +948,10 @@ function evaluate(state) {
     if (empty < 14) score += (mine - other) * 6;
     const side = state.turn === 'b' ? score : -score;
     return side;
+  }
+  if (state.id === 'five') {
+    const score = fiveValue(state.board, 'b') - fiveValue(state.board, 'w');
+    return state.turn === 'b' ? score : -score;
   }
   if (state.id === 'fox') {
     const fox = state.board.indexOf('f');
@@ -900,7 +1021,7 @@ export function chooseMove(state) {
     const picks = (book || []).filter((move) => edges.some((edge) => edge.move === move));
     if (picks.length) return picks[Math.floor(Math.random() * picks.length)];
   }
-  const caps = { chess: 3, checkers: 6, reversi: 4, fox: 8, break: 4 };
+  const caps = { chess: 3, checkers: 6, reversi: 4, fox: 8, break: 4, five: 2 };
   const budgetCap = state.id === 'chess' ? 25000 : 60000;
   const deadline = clock() + (state.id === 'chess' ? 380 : 260);
   let best = edges[0].move;
@@ -1078,7 +1199,7 @@ export function pickSquare(state, selected, prefix, index) {
 function pieceShape(game, piece) {
   if (game === 'chess') return piece.toLowerCase();
   if (game === 'checkers') return piece === 'W' || piece === 'B' ? 'kingman' : 'man';
-  if (game === 'reversi') return 'disc';
+  if (game === 'reversi' || game === 'five') return 'disc';
   if (game === 'fox') return piece === 'f' ? 'fox' : 'hound';
   return 'p';
 }
@@ -1090,7 +1211,7 @@ function pieceLabel(game, piece) {
     return `${tone} ${name}`;
   }
   if (game === 'checkers') return `${tone} ${piece === 'W' || piece === 'B' ? 'king' : 'man'}`;
-  if (game === 'reversi') return `${tone} disc`;
+  if (game === 'reversi' || game === 'five') return `${tone} stone`;
   if (game === 'fox') return piece === 'f' ? 'fox' : 'hound';
   return `${tone} pawn`;
 }
@@ -1233,9 +1354,14 @@ export function sampleState(id) {
   return state;
 }
 
+function gameCard(game) {
+  return `<article class="game-card"><div class="game-sample">${boardHtml(sampleState(game.id), { quiet: true })}</div><div class="game-copy"><h3>${escapeHtml(game.name)}</h3><p>${escapeHtml(game.blurb)}</p><div class="game-actions"><button type="button" class="primary small" data-act="game-ai" data-game="${game.id}">Play AI</button><button type="button" class="game-alt" data-act="game-person" data-game="${game.id}">LibreSky player</button></div></div></article>`;
+}
+
 export function gamesPageHtml() {
-  const cards = GAMES.map((game) => `<article class="game-card"><div class="game-sample">${boardHtml(sampleState(game.id), { quiet: true })}</div><div class="game-copy"><h3>${escapeHtml(game.name)}</h3><p>${escapeHtml(game.blurb)}</p><div class="game-actions"><button type="button" class="primary small" data-act="game-ai" data-game="${game.id}">Play AI</button><button type="button" class="game-alt" data-act="game-person" data-game="${game.id}">LibreSky player</button></div></div></article>`).join('');
-  return `<div class="games-page"><div id="game-invites"></div><header class="games-lead"><h2>Games</h2><p>A marble board. Play a simple AI, or push an invite to someone who is available in your chats or calls.</p></header><div class="game-grid">${cards}${arcadeCardsHtml()}</div>${arcadeJoinHtml()}</div>`;
+  const cards = GAMES.filter((game) => game.id !== 'five').map(gameCard).join('');
+  const strategy = GAMES.filter((game) => game.id === 'five').map(gameCard).join('');
+  return `<div class="games-page"><div id="game-invites"></div><header class="games-lead"><h2>Games</h2><p>A marble board. Play a simple AI, or push an invite to someone who is available in your chats or calls.</p></header><div class="game-grid">${cards}${arcadeCardsHtml()}${strategy}</div>${arcadeJoinHtml()}</div>`;
 }
 
 export function promoHtml(moves) {

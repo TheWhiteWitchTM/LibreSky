@@ -226,12 +226,14 @@ test('a call room is optional and a play invite names the game', () => {
   assert.equal(parsePlayMessage('!ls play chess abcdefghij23 invite'), null);
 });
 
-test('table soccer picks a line, slides it, and scores', () => {
+test('table soccer slides a rod, kicks, and scores', () => {
   const state = startSoccer(3);
-  assert.equal(state.left.length, 3);
+  assert.equal(state.left.length, 4);
+  assert.equal(state.right.length, 4);
+  assert.equal(state.pick.left, 2);
+  queueSoccer(state, 'left', 'rod', -1);
   assert.equal(state.pick.left, 1);
   queueSoccer(state, 'left', 'rod', -1);
-  assert.equal(state.pick.left, 0);
   queueSoccer(state, 'left', 'rod', -1);
   assert.equal(state.pick.left, 0);
   const start = state.left[0].shift;
@@ -244,11 +246,21 @@ test('table soccer picks a line, slides it, and scores', () => {
   stepSoccer(state);
   assert.equal(state.left[0].shift, held);
   assert.equal(state.left[1].shift, other);
+  const kick = startSoccer(4);
+  const rod = kick.left[kick.pick.left];
+  kick.ball.x = rod.x + 18;
+  kick.ball.y = kick.h / 2;
+  kick.ball.vx = 0;
+  kick.ball.vy = 0;
+  queueSoccer(kick, 'left', 'kick', 1);
+  stepSoccer(kick);
+  assert.ok(kick.ball.vx > 2);
   const ai = startSoccer(2);
   ai.ai = true;
-  for (let i = 0; i < 90; i += 1) stepSoccer(ai);
+  for (let i = 0; i < 120; i += 1) stepSoccer(ai);
   assert.equal(Number.isFinite(ai.ball.x), true);
   assert.equal(Number.isFinite(ai.ball.y), true);
+  assert.ok(ai.score[0] + ai.score[1] < 5);
   const goal = startSoccer(1);
   goal.ball.x = 8;
   goal.ball.y = goal.h / 2;

@@ -913,7 +913,12 @@ const NOTE_VERB = {
   'like-via-repost': 'liked a post you reposted',
   'repost-via-repost': 'reposted a post you reposted',
   'starterpack-joined': 'joined via your starter pack',
+  'subscribed-post': 'posted',
 };
+
+function noteSpoken(reason) {
+  return reason === 'reply' || reason === 'mention' || reason === 'quote' || reason === 'subscribed-post';
+}
 
 function atUri(value) {
   if (typeof value === 'string' && value.startsWith('at://')) return value;
@@ -1022,6 +1027,7 @@ function noteGlyph(reason) {
   if (reason === 'like' || reason === 'like-via-repost') return 'heart';
   if (reason === 'repost' || reason === 'quote' || reason === 'repost-via-repost') return 'repost';
   if (reason === 'follow' || reason === 'starterpack-joined') return 'user';
+  if (reason === 'subscribed-post') return 'bell';
   return 'reply';
 }
 
@@ -1141,7 +1147,7 @@ export function notificationSubjects(notes) {
   };
   (notes || []).forEach((note) => {
     const reason = note?.reason;
-    const spoken = reason === 'reply' || reason === 'mention' || reason === 'quote';
+    const spoken = noteSpoken(reason);
     const text = typeof note?.record?.text === 'string' && note.record.text.trim();
     if (spoken && (detail !== 'brief' || !text || note?.record?.embed)) push(note.uri);
     push(subjectUriOf(note));
@@ -1151,7 +1157,7 @@ export function notificationSubjects(notes) {
 
 function noteTarget(note, subjects) {
   const reason = note?.reason || '';
-  const spoken = reason === 'reply' || reason === 'mention' || reason === 'quote';
+  const spoken = noteSpoken(reason);
   if (spoken) {
     const fetched = subjects?.get?.(note.uri);
     if (fetched?.uri) return fetched;
@@ -1201,7 +1207,7 @@ function notificationGroupHtml(group, subjects) {
   const subjectUri = subjectUriOf(first);
   const subject = subjectUri ? subjects?.get?.(subjectUri) : undefined;
   const verb = NOTE_VERB[reason] || reason || 'interacted';
-  const spoken = reason === 'reply' || reason === 'mention' || reason === 'quote';
+  const spoken = noteSpoken(reason);
   const said = spoken ? spokenRecord(first, subjects) : null;
   const saidText = said?.text?.trim() || '';
   const subjectText = typeof subject?.record?.text === 'string' ? subject.record.text.trim() : '';
@@ -1212,7 +1218,9 @@ function notificationGroupHtml(group, subjects) {
   const verbHtml = href ? `<a class="verb" href="${href}">${escapeHtml(verb)}</a>` : escapeHtml(verb);
   const saidHtml = saidText ? `<span class="said">${richText(said.text, said.facets)}</span>` : '';
   const showContext = Boolean(subjectText) && subjectText !== saidText;
-  const kicker = spoken && saidText && showContext ? (reason === 'mention' ? 'Related post' : 'Your post') : '';
+  const kicker = spoken && saidText && showContext
+    ? (reason === 'mention' ? 'Related post' : reason === 'subscribed-post' ? 'New post' : 'Your post')
+    : '';
   const context = showContext
     ? `${kicker ? `<span class="note-kicker">${kicker}</span>` : ''}<span class="snip">${richText(subject.record.text, subject.record.facets)}</span>`
     : '';
@@ -1295,7 +1303,7 @@ function messagePreview(message) {
   if (type.endsWith('systemMessageView')) return systemMessageLine(message.data, () => '') || 'Group update';
   const gameLine = parseGameMessage(message.text);
   if (gameLine) {
-    const names = { chess: 'Chess', checkers: 'Checkers', reversi: 'Reversi', fox: 'Fox and hounds', break: 'Breakthrough' };
+    const names = { chess: 'Chess', checkers: 'Checkers', reversi: 'Reversi', fox: 'Fox and hounds', break: 'Breakthrough', five: 'Five in a row' };
     const name = names[gameLine.game] || 'Game';
     if (gameLine.kind === 'invite') return `${name} invite`;
     return name;

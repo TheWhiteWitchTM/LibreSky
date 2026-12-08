@@ -185,8 +185,25 @@ test('breakthrough captures on the diagonal and races', () => {
   assert.equal(resultOf(won).reason, 'goal');
 });
 
+test('five in a row starts in the middle and ends on a line', () => {
+  const start = startGame('five');
+  assert.equal(start.turn, 'b');
+  assert.ok(legalMoves(start).includes('d4'));
+  assert.equal(legalMoves(start).includes('a1'), false);
+  const moves = ['d4', 'e4', 'd5', 'e5', 'd6', 'e6', 'd7', 'e7', 'd8'];
+  let state = start;
+  moves.forEach((move) => {
+    const next = applyMove(state, move);
+    assert.ok(next, move);
+    state = next;
+  });
+  assert.equal(resultOf(state).winner, 'b');
+  assert.equal(resultOf(state).reason, 'five');
+  assert.equal(legalMoves(state).length, 0);
+});
+
 test('each simple AI returns a legal move', () => {
-  ['chess', 'checkers', 'reversi', 'fox', 'break'].forEach((id) => {
+  ['chess', 'checkers', 'reversi', 'fox', 'break', 'five'].forEach((id) => {
     const state = startGame(id);
     const move = chooseMove(state);
     assert.ok(legalMoves(state).includes(move), `${id} ai played ${move}`);
@@ -212,7 +229,7 @@ test('a pushed invite replays for the other player', () => {
 
 test('the games page shows a sample board for every game', () => {
   const html = gamesPageHtml();
-  ['Chess', 'Checkers', 'Reversi', 'Fox and hounds', 'Breakthrough'].forEach((name) => {
+  ['Chess', 'Checkers', 'Reversi', 'Fox and hounds', 'Breakthrough', 'Five in a row', 'Table soccer'].forEach((name) => {
     assert.ok(html.includes(name));
   });
   assert.ok(html.includes('Play AI'));
@@ -224,7 +241,7 @@ test('the games page shows a sample board for every game', () => {
   assert.ok(chess.includes('fill="#000000"'));
   assert.ok(chess.includes('stroke="#ffffff"'));
   assert.ok(chess.includes('width="64" height="64"'));
-  ['chess', 'checkers', 'reversi', 'fox', 'break'].forEach((id) => {
+  ['chess', 'checkers', 'reversi', 'fox', 'break', 'five'].forEach((id) => {
     const sample = sampleState(id);
     assert.ok(sample.moves.length > 0, `${id} sample did not play`);
     assert.ok(boardHtml(sample, { quiet: true }).includes('marble-frame'));

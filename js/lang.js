@@ -84,6 +84,44 @@ export function saveLanguagePrefs(next) {
   return { content: saved.content, posts: saved.posts };
 }
 
+const TRANSLATE_KEY = 'libresky.translate';
+
+function readTranslate() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(TRANSLATE_KEY) || 'null');
+    return saved && typeof saved === 'object' ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Translation stays off until a saved choice turns it on. */
+export function translationPrefs() {
+  const saved = readTranslate();
+  const requested = languageCode(saved?.lang);
+  return {
+    on: saved?.on === true,
+    lang: KNOWN.has(requested) ? requested : browserLanguage(),
+  };
+}
+
+export function saveTranslationPrefs(next) {
+  const current = translationPrefs();
+  const requested = languageCode(next && next.lang != null ? next.lang : current.lang);
+  const lang = KNOWN.has(requested) ? requested : (KNOWN.has(current.lang) ? current.lang : 'en');
+  const on = next && Object.prototype.hasOwnProperty.call(next, 'on') ? next.on === true : current.on;
+  const saved = { on, lang };
+  try { localStorage.setItem(TRANSLATE_KEY, JSON.stringify(saved)); } catch { /* node tests have no localStorage */ }
+  return saved;
+}
+
+/** Join the text pieces from a Google translate_a/single payload. */
+export function readGoogleTranslation(payload) {
+  const rows = Array.isArray(payload) ? payload[0] : null;
+  if (!Array.isArray(rows)) return '';
+  return rows.map((row) => (Array.isArray(row) ? String(row[0] ?? '') : '')).join('');
+}
+
 export function postInLanguages(post, wanted) {
   const targets = (wanted || []).map(languageCode).filter((code, index, all) => code && all.indexOf(code) === index);
   if (!targets.length) return true;

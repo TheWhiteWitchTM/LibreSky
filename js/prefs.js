@@ -12,7 +12,7 @@ import {
   storeAiAccount,
   watchAiAccount,
 } from './ai.js';
-import { languagePrefs, saveLanguagePrefs } from './lang.js';
+import { languagePrefs, saveLanguagePrefs, saveTranslationPrefs, translationPrefs } from './lang.js';
 import {
   currentDid,
   draftSynced,
@@ -669,6 +669,12 @@ function applyClient(record) {
     }
   }
   if (record.languages && typeof record.languages === 'object') saveLanguagePrefs(record.languages);
+  if (record.translate && typeof record.translate === 'object') {
+    saveTranslationPrefs({
+      on: record.translate.on === true,
+      lang: record.translate.lang,
+    });
+  }
   if (Array.isArray(record.emoji)) writeJson(EMOJI_KEY, record.emoji.filter((item) => typeof item === 'string').slice(0, 24));
   if (record.calls && CALL_ALLOWS.has(record.calls.allow)) writeJson(CALL_KEY, { allow: record.calls.allow });
   if (record.follows && typeof record.follows === 'object') {
@@ -753,6 +759,7 @@ function clientRecord() {
     search: searchPrefs(),
     searches: settleSearchTabs(readJson(SEARCHES_KEY)),
     languages: languagePrefs(),
+    translate: translationPrefs(),
     theme: themeName(),
     a11y: a11yPrefs(),
     emoji: recentEmoji(),

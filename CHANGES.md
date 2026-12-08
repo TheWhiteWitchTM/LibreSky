@@ -4,6 +4,14 @@ This is the record of the release candidate you can [open today](https://libresk
 
 Dates follow the days the work landed in the repository. The next pass is due after a random gap of three to five days. This file is the record. The app is the source of truth. A longer tour lives in the [README](README.md).
 
+## 8 December 2026
+
+- LibreSky checks in about once a minute so you stay shown as online. If the server is down, that check stays quiet and you stay signed in.
+- Table soccer plays like a table. The rods reach both halves. Space, or Kick, sends the ball. The computer misses. First to five.
+- Games adds Five in a row. Place a stone. Five in a line wins. Play the computer, or one other person. It sits with the other games, under Table soccer.
+- A profile has a bell. Turn it on to be notified when that account posts. Turn it off to stop. The same switch is in the profile menu. Those posts show in Notifications.
+- Translation is off until you turn it on in Settings, under Languages. Pick the language posts are translated into. Translate is in the menu on a post, and Show original puts the post back. A live title and description on that post are translated too.
+
 ## 30 November 2026
 
 - A chat opens again. The message box is there, and voice and video stay in the header.

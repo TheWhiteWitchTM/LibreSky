@@ -7,7 +7,7 @@ import { actorHtml, assistantHtml, callBannerHtml, callConvoHtml, callRequestHtm
 import { applySavedFeeds, censusCall, facetsFor, inspectLink, savedFeedItems } from '../js/api.js';
 import { accountGone, aiTag, applyShortLinks, assembleCallSdp, assembleShareSdp, bskyPostParts, caretToken, caretWord, convoUnread, firstUrl, followCleanupMatch, followSpam, forceStyles, graphemeLength, messagesForConvo, normalizeConvoItem, normalizeSentMessage, omitTrailingPostLink, ownUnread, pageCard as pageSummary, parseCallMessage, parseShareMessage, partitionConvos, replyTargets, richText, shouldFollowBack, styleFlags, tagFromQuery, toShortUrl, toggleStyle, trailingUrl, trimLink, withoutTrailingUrl, xStatusParts } from '../js/util.js';
 import { emojiGroups, flagEmoji, POPULAR_EMOJI } from '../js/emoji.js';
-import { postInLanguages } from '../js/lang.js';
+import { postInLanguages, readGoogleTranslation, saveTranslationPrefs, translationPrefs } from '../js/lang.js';
 import { callIsRequest, callMayRing, defaultSearchTabs, goldFeedGate, homeAllows, normalizeSearchTabs, SEARCH_LINKS, SEARCH_POSTS, searchAllows, settleSearchTabs, sortThreadReplies } from '../js/prefs.js';
 import { activeDid, forgetAccount, getPasswordBook, listAccounts, loadDraft, saveAccount, saveDraft, setActiveDid, setPassword, setSoundPrefs, soundPrefs } from '../js/session.js';
 import { formatCallClock, incomingCall, setKindEnabled } from '../js/call.js';
@@ -24,8 +24,8 @@ assert.doesNotMatch(shellCss, /#login\s*\{[^}]*display:\s*flex/);
 assert.doesNotMatch(shellCss, /\.card img\s*\{[^}]*max-height:\s*180px/);
 assert.match(shellCss, /\.card img\s*\{[^}]*height:\s*auto/);
 assert.match(shellHtml, /<dialog id="login" hidden>/);
-assert.match(shellHtml, /app\.css\?v=20261130c/);
-assert.match(shellHtml, /app\.js\?v=20261130d/);
+assert.match(shellHtml, /app\.css\?v=20261208a/);
+assert.match(shellHtml, /app\.js\?v=20261208a/);
 assert.match(shellCss, /a\.card\.is-side > img,\s*a\.card\.is-side > \.card-shot \{\s*order:\s*1;/);
 assert.match(shellCss, /a\.card\.is-side \.card-body \{ order: 2;/);
 assert.match(shellCss, /\.media-row \.video \{\s*order:\s*1;/);
@@ -279,6 +279,35 @@ assert.match(spoken, /note-kicker">Related post/);
 assert.match(spoken, /data-href="#\/profile\/d\.bsky\.social\/post\/reply"/);
 assert.match(spoken, /data-act="like"/);
 assert.match(spoken, /data-act="repost"/);
+const subscribed = notificationsHtml([{
+  reason: 'subscribed-post',
+  uri: 'at://did:d/app.bsky.feed.post/new',
+  author: { did: 'did:d', handle: 'd.bsky.social', displayName: 'Dee' },
+  record: { text: 'a new post' },
+  indexedAt: '2026-10-20T00:03:00.000Z',
+  isRead: false,
+}]);
+assert.match(subscribed, /posted/);
+assert.match(subscribed, /a new post/);
+assert.doesNotMatch(subscribed, /Your post/);
+assert.match(subscribed, /data-href="#\/profile\/d\.bsky\.social\/post\/new"/);
+const subscribedContext = notificationsHtml([{
+  reason: 'subscribed-post',
+  uri: 'at://did:d/app.bsky.feed.post/new',
+  author: { did: 'did:d', handle: 'd.bsky.social', displayName: 'Dee' },
+  reasonSubject: 'at://did:x/app.bsky.feed.post/1',
+  record: { text: 'a new post' },
+  indexedAt: '2026-10-20T00:03:00.000Z',
+  isRead: true,
+}], new Map([['at://did:x/app.bsky.feed.post/1', { uri: 'at://did:x/app.bsky.feed.post/1', author: { handle: 'me.bsky.social' }, record: { text: 'older' } }]]));
+assert.match(subscribedContext, /New post/);
+assert.doesNotMatch(subscribedContext, /Your post/);
+assert.equal(readGoogleTranslation([[['Hola', 'Hello'], [' mundo', ' world']]]), 'Hola mundo');
+assert.equal(readGoogleTranslation(null), '');
+assert.equal(readGoogleTranslation([]), '');
+assert.equal(saveTranslationPrefs({ on: false }).on, false);
+assert.equal(saveTranslationPrefs({ on: true, lang: 'es' }).lang, 'es');
+assert.equal(saveTranslationPrefs({ on: false, lang: 'nope' }).on, false);
 const repostNote = notificationsHtml([{
   reason: 'repost',
   author: { did: 'did:e', handle: 'e.bsky.social', displayName: 'Eve' },
@@ -377,7 +406,7 @@ assert.equal(notificationSubjects([{
   uri: 'at://did:d/app.bsky.feed.post/plain',
   reasonSubject: 'at://did:x/app.bsky.feed.post/1',
   record: { text: 'just words' },
-}]).includes('at://did:d/app.bsky.feed.post/plain'), false);
+}]).includes('at://did:d/app.bsky.feed.post/plain'), true);
 const objectLike = notificationsHtml([{
   reason: 'like',
   author: { did: 'did:c', handle: 'c.bsky.social', displayName: 'Cara' },
@@ -521,6 +550,11 @@ globalThis.localStorage = {
   setItem(key, value) { memory.set(key, String(value)); },
   removeItem(key) { memory.delete(key); },
 };
+assert.equal(translationPrefs().on, false);
+assert.equal(saveTranslationPrefs({ on: true, lang: 'es' }).on, true);
+assert.equal(translationPrefs().lang, 'es');
+assert.equal(saveTranslationPrefs({ on: false }).on, false);
+assert.equal(translationPrefs().on, false);
 assert.equal(soundPrefs().posts, false);
 assert.equal(soundPrefs().chat, true);
 assert.equal(soundPrefs().volume.chat, 70);

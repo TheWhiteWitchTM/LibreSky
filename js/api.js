@@ -143,29 +143,22 @@ export function payStart(product, amount) {
   return payFetch('', { method: 'POST', body });
 }
 
-/** Tell the LibreSky server this account opened the client. Launch and sign-in count a visit. A pulse runs when Available or Away is written. */
+/** Tell the LibreSky server this account is open. A pulse runs about once a minute. An offline server stays quiet. */
 export function reportUse(did, handle, pulse = false) {
   const call = censusCall(did, handle, censusAt.get(String(did || '').trim()) || 0);
   if (!call) return;
   censusAt.set(call.did, call.at);
   const body = JSON.stringify({ did: call.did, handle: call.handle, pulse: Boolean(pulse) });
-  const send = () => fetch(CENSUS_URL, {
+  fetch(CENSUS_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body,
     keepalive: true,
   }).then((res) => {
-    if (!res.ok) throw new Error('census');
-  });
-  const forget = (at) => {
-    if (censusAt.get(call.did) === at) censusAt.delete(call.did);
-  };
-  send().catch(() => {
-    forget(call.at);
-    const again = censusCall(call.did, call.handle, 0);
-    if (!again) return;
-    censusAt.set(again.did, again.at);
-    send().catch(() => { forget(again.at); });
+    if (res.ok) return;
+    if (censusAt.get(call.did) === call.at) censusAt.delete(call.did);
+  }).catch(() => {
+    if (censusAt.get(call.did) === call.at) censusAt.delete(call.did);
   });
 }
 
@@ -181,23 +174,27 @@ async function refreshPassword() {
   if (!session?.refreshJwt) return false;
   if (!refreshLock) {
     refreshLock = (async () => {
-      const res = await fetch(`${session.pds.replace(/\/$/, '')}/xrpc/com.atproto.server.refreshSession`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${session.refreshJwt}` },
-      });
-      if (!res.ok) {
-        setPassword(null);
+      try {
+        const res = await fetch(`${session.pds.replace(/\/$/, '')}/xrpc/com.atproto.server.refreshSession`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${session.refreshJwt}` },
+        });
+        if (!res.ok) {
+          if (res.status === 400 || res.status === 401) setPassword(null);
+          return false;
+        }
+        const data = await readXrpcResponse(res);
+        setPassword({
+          ...session,
+          accessJwt: data.accessJwt,
+          refreshJwt: data.refreshJwt,
+          handle: data.handle || session.handle,
+          did: data.did || session.did,
+        });
+        return true;
+      } catch {
         return false;
       }
-      const data = await readXrpcResponse(res);
-      setPassword({
-        ...session,
-        accessJwt: data.accessJwt,
-        refreshJwt: data.refreshJwt,
-        handle: data.handle || session.handle,
-        did: data.did || session.did,
-      });
-      return true;
     })().finally(() => { refreshLock = null; });
   }
   return refreshLock;
@@ -413,13 +410,20 @@ async function refreshAppPassAdmin(session) {
   if (!session?.refreshJwt || !session?.pds) return false;
   if (!appPassRefresh) {
     appPassRefresh = (async () => {
-      const res = await fetch(`${session.pds.replace(/\/$/, '')}/xrpc/com.atproto.server.refreshSession`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${session.refreshJwt}` },
-      });
+      let res;
+      try {
+        res = await fetch(`${session.pds.replace(/\/$/, '')}/xrpc/com.atproto.server.refreshSession`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${session.refreshJwt}` },
+        });
+      } catch {
+        return false;
+      }
       if (!res.ok) {
-        appPassAdmin = null;
-        try { sessionStorage.removeItem(APP_PASS_ADMIN_KEY); } catch { /* the form can open again */ }
+        if (res.status === 400 || res.status === 401) {
+          appPassAdmin = null;
+          try { sessionStorage.removeItem(APP_PASS_ADMIN_KEY); } catch { /* the form can open again */ }
+        }
         return false;
       }
       const data = await readXrpcResponse(res);
@@ -545,6 +549,14 @@ export function getNotificationPreferences() {
 
 export function putNotificationPreferences(preferences) {
   return xrpc('app.bsky.notification.putPreferencesV2', { body: preferences, auth: 'required' });
+}
+
+/** Turn post notifications for one account on or off. Both flags false removes the subscription. */
+export function putActivitySubscription(subject, activitySubscription) {
+  return xrpc('app.bsky.notification.putActivitySubscription', {
+    body: { subject, activitySubscription },
+    auth: 'required',
+  });
 }
 
 export function getMutes(cursor) {

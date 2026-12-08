@@ -84,7 +84,7 @@ import { arcadeCues, arcadeTitle, drawArcade, isArcade, queueDir, queueHockey, q
 import { gifDescription, gifRecordUrl, isAnimatedGif } from './gif.js';
 import { sendMesh, startMesh, stopMesh } from './mesh.js';
 import { signalCode, signalPost } from './signal.js';
-import { LANGUAGES, languagePrefs, postInLanguages, saveLanguagePrefs } from './lang.js';
+import { LANGUAGES, languageCode, languagePrefs, postInLanguages, readGoogleTranslation, saveLanguagePrefs, saveTranslationPrefs, translationPrefs } from './lang.js';
 import { completeWord, rememberWords, typoWords } from './words.js';
 import { icon } from './icons.js';
 import { markdownPlain, renderMarkdown } from './markdown.js';
@@ -3982,6 +3982,18 @@ async function loadProfileShelf(profile, token) {
   }
 }
 
+function postsNotified(profile) {
+  return profile?.viewer?.activitySubscription?.post === true;
+}
+
+function profileBell(profile) {
+  if (!signedIn() || !profile?.did || profile.did === myDid()) return '';
+  if (profile.viewer?.blocking) return '';
+  const on = postsNotified(profile);
+  const label = on ? 'Stop post notifications' : 'Notify on new posts';
+  return `<button type="button" class="profile-bell${on ? ' on' : ''}" data-act="profile-posts" aria-pressed="${on ? 'true' : 'false'}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${icon('bell')}</button>`;
+}
+
 function profileAction(profile) {
   const more = `<button type="button" class="profile-more" data-act="profile-menu" aria-label="Profile menu">${icon('more')}</button>`;
   if (!signedIn()) return `<span class="profile-actions"><button type="button" class="primary small" data-act="signin">Sign in</button>${more}</span>`;
@@ -3991,7 +4003,37 @@ function profileAction(profile) {
   const follow = blocking
     ? `<button type="button" class="danger" data-act="block-profile" data-did="${escapeHtml(profile.did)}" data-blocking="${escapeHtml(blocking)}">Blocked</button>`
     : `<button type="button" class="follow${following ? ' on' : ''}" data-act="follow" data-did="${escapeHtml(profile.did)}" data-following="${escapeHtml(following)}">${following ? 'Following' : 'Follow'}</button>`;
-  return `<span class="profile-actions">${follow}${more}</span>`;
+  return `<span class="profile-actions">${follow}${profileBell(profile)}${more}</span>`;
+}
+
+async function togglePostNotes(profile = shownProfile) {
+  if (!signedIn()) return requireSignIn();
+  if (!profile?.did || profile.did === myDid()) return;
+  if (profile.associated?.activitySubscription?.allowSubscriptions === 'none') {
+    toast('This account turned post notifications off.');
+    return;
+  }
+  const next = !postsNotified(profile);
+  const button = document.querySelector('#profile-action [data-act="profile-posts"]');
+  if (button) button.disabled = true;
+  try {
+    const saved = await api.putActivitySubscription(profile.did, { post: next, reply: false });
+    const sub = saved?.activitySubscription || { post: next, reply: false };
+    profile.viewer = { ...(profile.viewer || {}), activitySubscription: { post: sub.post === true, reply: false } };
+    if (shownProfile?.did === profile.did) {
+      shownProfile.viewer = profile.viewer;
+      const host = $('profile-action');
+      if (host) host.innerHTML = profileAction(shownProfile);
+    }
+    toast(profile.viewer.activitySubscription.post ? 'You will be notified of new posts' : 'Post notifications off');
+  } catch (error) {
+    const message = String(error?.message || '');
+    if (!message || /failed to fetch|network|offline|load failed/i.test(message)) {
+      toast('The server did not answer. Post notifications were not changed.');
+    } else toast(message);
+  } finally {
+    if (button?.isConnected) button.disabled = false;
+  }
 }
 
 function homeListOk(list) {
@@ -4437,6 +4479,11 @@ function openProfileMenu(anchor) {
     items.push({ id: 'profile-voice', label: 'Voice call', icon: 'phone' });
     items.push({ id: 'profile-video', label: 'Video call', icon: 'video' });
     items.push({ id: 'profile-mute', label: profile.viewer?.muted ? 'Unmute' : 'Mute' });
+    items.push({
+      id: 'profile-posts',
+      label: postsNotified(profile) ? 'Stop post notifications' : 'Notify on new posts',
+      icon: 'bell',
+    });
   }
   if (!mine && signedIn()) {
     items.push({ id: 'profile-block', label: blocking ? 'Unblock' : 'Block', danger: !blocking });
@@ -5267,6 +5314,10 @@ function onPrefToggle(name, checked) {
   } else if (name === 'a11y.reader') {
     applyA11y(saveA11yPrefs({ reader: checked }));
     return;
+  } else if (name === 'translate.on') {
+    saveTranslationPrefs({ on: checked });
+    syncClientPrefs();
+    return;
   } else if (name.startsWith('note.')) {
     const [, key, field] = name.split('.');
     saveNoteField(key, field, checked);
@@ -5513,7 +5564,12 @@ function showSettings() {
     <h3>Content</h3>
     <div class="lang-grid" id="content-langs">${languageButtons('content', languagePrefs().content)}</div>
     <h3>Posts</h3>
-    <div class="lang-grid" id="post-langs">${languageButtons('posts', languagePrefs().posts)}</div>`)}
+    <div class="lang-grid" id="post-langs">${languageButtons('posts', languagePrefs().posts)}</div>
+    <h3>Translation</h3>
+    <p class="dim">Off until you turn it on. Translate then sits in the menu on a post. Show original puts the post back. A live title and description on that post are translated with it. The choice is saved on your account as LibreSky settings and kept in this browser too.</p>
+    ${switchRow('translate.on', 'Translate posts', translationPrefs().on, 'Posts are translated into the language you pick below.')}
+    <h3>Translate into</h3>
+    <div class="lang-grid" id="translate-langs">${languageButtons('translate', [translationPrefs().lang])}</div>`)}
     ${settingsPanel('sound', `<h2>Sounds</h2>
     <p class="dim">Each notice has its own volume. Incoming calls use the chat sound. New posts on Home start off. The browser may stay quiet until you click the page. Signed-in choices are saved on your account.</p>
     <div class="sound-list">
@@ -7746,7 +7802,7 @@ function arcadeStatus() {
     if (state.id === 'soccer') {
       const side = arcade.role === 'guest' ? 'right' : 'left';
       const line = (state.pick?.[side] ?? 0) + 1;
-      return `${state.score[0]} – ${state.score[1]} · Line ${line}`;
+      return `${state.score[0]} – ${state.score[1]} · Rod ${line} · Space kicks`;
     }
     return `${state.score[0]} – ${state.score[1]}`;
   }
@@ -7768,7 +7824,10 @@ function arcadePad() {
   if (arcade.state.id === 'pong') {
     return `<div class="arcade-pad">${padDir('up', 'Up', '-90deg')}${padDir('down', 'Down', '90deg')}<button type="button" class="icon-btn" data-act="arcade-dir" data-dir="stop" aria-label="Stop" data-tip="Stop">${icon('stop')}</button></div>`;
   }
-  return `<div class="arcade-pad">${padDir('up', 'Up', '-90deg')}${padDir('left', 'Left', '0deg')}${padDir('down', 'Down', '90deg')}${padDir('right', 'Right', '180deg')}</div>`;
+  const kick = arcade.state.id === 'soccer'
+    ? '<button type="button" class="arcade-kick" data-act="arcade-kick" aria-label="Kick" data-tip="Kick">Kick</button>'
+    : '';
+  return `<div class="arcade-pad">${padDir('up', 'Up', '-90deg')}${padDir('left', 'Left', '0deg')}${padDir('down', 'Down', '90deg')}${padDir('right', 'Right', '180deg')}${kick}</div>`;
 }
 
 function paintArcade() {
@@ -7901,6 +7960,7 @@ function onArcadeData(raw) {
     } else if (arcade.state.id === 'soccer') {
       if (message.rod) queueSoccer(arcade.state, 'right', 'rod', Number(message.rod) || 0);
       queueSoccer(arcade.state, 'right', 'y', Number(message.y) || 0);
+      if (message.kick) queueSoccer(arcade.state, 'right', 'kick', 1);
     } else queueDir(arcade.state.snakes[1], Number(message.dir));
   }
 }
@@ -7947,6 +8007,19 @@ function soccerSlide() {
       : 0;
   queueSoccer(arcade.state, soccerSide(), 'y', y);
   if (arcade.role === 'guest' && arcade.usesMesh) sendMesh(JSON.stringify({ t: 'in', y, rod: 0 }));
+}
+
+function soccerKickNow() {
+  if (!arcade?.state || arcade.state.id !== 'soccer' || arcade.mode === 'wait' || arcade.state.over) return;
+  if (arcade.role !== 'guest') queueSoccer(arcade.state, soccerSide(), 'kick', 1);
+  if (arcade.role === 'guest' && arcade.usesMesh) {
+    const y = (arcadeKeys.has('up') || arcadeButtons.has('up')) && !(arcadeKeys.has('down') || arcadeButtons.has('down'))
+      ? -1
+      : (arcadeKeys.has('down') || arcadeButtons.has('down')) && !(arcadeKeys.has('up') || arcadeButtons.has('up'))
+        ? 1
+        : 0;
+    sendMesh(JSON.stringify({ t: 'in', y, rod: 0, kick: 1 }));
+  }
 }
 
 function soccerNudge(dir) {
@@ -8163,6 +8236,7 @@ function handleGameAct(act, node) {
     return undefined;
   }
   if (act === 'arcade-push') return pushArcade();
+  if (act === 'arcade-kick') return soccerKickNow();
   if (act === 'arcade-dir') {
     const id = arcade?.state?.id;
     if (id === 'pong' || id === 'hockey' || id === 'soccer') return undefined;
@@ -11114,6 +11188,14 @@ function openPostLangPicker(button) {
 }
 
 function toggleLanguage(kind, code) {
+  if (kind === 'translate') {
+    const next = saveTranslationPrefs({ lang: code });
+    syncClientPrefs();
+    document.querySelectorAll('[data-lang-kind="translate"]').forEach((button) => {
+      button.setAttribute('aria-pressed', button.dataset.lang === next.lang ? 'true' : 'false');
+    });
+    return;
+  }
   if (kind !== 'content' && kind !== 'posts') return;
   const prefs = languagePrefs();
   const list = prefs[kind].slice();
@@ -13040,11 +13122,13 @@ async function onClick(event) {
   const found = postFrom(event.target);
   if (!found?.post) {
     if (act === 'follow') return toggleFollow(event.target.closest('[data-act="follow"]'));
+    if (act === 'profile-posts') return togglePostNotes();
     if (act === 'block-profile') return toggleBlock(event.target.closest('[data-act="block-profile"]'));
     if (act === 'report-profile') return openReport({ did: event.target.closest('[data-did]')?.dataset.did });
     if (act === 'edit-profile') return openProfileEditor();
     return;
   }
+  if (act === 'show-original') return showOriginal(found);
   if (act === 'speak') return speakPost(found);
   if (act === 'reply') return openComposer({ reply: found.post });
   if (act === 'like') return toggleLike(found);
@@ -13080,6 +13164,153 @@ function repostMenu(anchor, found) {
   $('menu')._post = found;
 }
 
+const translatedPosts = new WeakMap();
+
+function translateNodes(article) {
+  const content = article?.querySelector?.('.post-main > .content');
+  if (!content) return [];
+  const nodes = [];
+  const text = content.querySelector(':scope > .text');
+  if (text) nodes.push(text);
+  content.querySelectorAll('.live-card strong, .live-card .desc').forEach((node) => {
+    if (node.closest('.quote')) return;
+    nodes.push(node);
+  });
+  return nodes;
+}
+
+function markTranslated(article) {
+  const content = article.querySelector('.post-main > .content');
+  if (!content || content.querySelector(':scope > .translated-line')) return;
+  const line = document.createElement('p');
+  line.className = 'translated-line';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'text-btn';
+  button.dataset.act = 'show-original';
+  button.textContent = 'Show original';
+  line.append('Translated · ', button);
+  const text = content.querySelector(':scope > .text');
+  if (text) text.after(line);
+  else content.prepend(line);
+}
+
+function showOriginal(found) {
+  const article = found?.article;
+  if (!article) return;
+  (translatedPosts.get(article) || []).forEach((item) => {
+    if (item.node?.isConnected) item.node.innerHTML = item.html;
+  });
+  translatedPosts.delete(article);
+  delete article.dataset.translated;
+  article.querySelector('.translated-line')?.remove();
+}
+
+async function translateWithChrome(text, target) {
+  const Detector = globalThis.LanguageDetector;
+  const Translator = globalThis.Translator;
+  if (typeof Detector?.create !== 'function' || typeof Translator?.create !== 'function') return '';
+  try {
+    const detector = await Detector.create();
+    const found = await detector.detect(text);
+    const source = languageCode(found?.[0]?.detectedLanguage || found?.[0]?.language || '');
+    if (source && source === target) return text;
+    const pair = { sourceLanguage: source || 'en', targetLanguage: target };
+    if (typeof Translator.availability === 'function') {
+      const availability = await Translator.availability(pair);
+      if (availability === 'unavailable') return '';
+    }
+    const translator = await Translator.create(pair);
+    return String(await translator.translate(text) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+async function translateWithGoogle(text, target) {
+  try {
+    const sample = text.length > 1800 ? `${text.slice(0, 1800)}…` : text;
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(target)}&dt=t&q=${encodeURIComponent(sample)}`;
+    const res = await fetch(url);
+    if (!res.ok) return '';
+    return readGoogleTranslation(await res.json()).trim();
+  } catch {
+    return '';
+  }
+}
+
+async function translateWithMemory(text, target, source) {
+  const from = languageCode(source);
+  if (!from || from === target) return '';
+  try {
+    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text.slice(0, 450))}&langpair=${encodeURIComponent(from)}|${encodeURIComponent(target)}`;
+    const res = await fetch(url);
+    if (!res.ok) return '';
+    const payload = await res.json();
+    const out = String(payload?.responseData?.translatedText || '').trim();
+    if (!out || /MYMEMORY WARNING|QUERY LENGTH|INVALID/i.test(out)) return '';
+    return out;
+  } catch {
+    return '';
+  }
+}
+
+async function translateText(text, target, source) {
+  const clean = String(text || '').trim();
+  if (!clean) return '';
+  const chrome = await translateWithChrome(clean, target);
+  if (chrome) return chrome;
+  const google = await translateWithGoogle(clean, target);
+  if (google) return google;
+  const memory = await translateWithMemory(clean, target, source);
+  if (memory) return memory;
+  throw new Error('translate');
+}
+
+function openTranslator(text, target) {
+  const sample = String(text || '').trim().slice(0, 1500);
+  const url = `https://translate.google.com/?sl=auto&tl=${encodeURIComponent(target || 'en')}&text=${encodeURIComponent(sample)}&op=translate`;
+  const opened = typeof window !== 'undefined' && window.open ? window.open(url, '_blank', 'noopener') : null;
+  toast(opened ? 'Opened Google Translate' : 'Translation is unavailable right now.');
+}
+
+async function translatePost(found) {
+  if (!translationPrefs().on) return;
+  const article = found?.article;
+  if (!article || article.dataset.translated === '1' || article.dataset.translating === '1') return;
+  const nodes = translateNodes(article);
+  const pieces = nodes.map((node) => ({ node, html: node.innerHTML, text: node.textContent || '' })).filter((item) => item.text.trim());
+  if (!pieces.length) {
+    toast('Nothing to translate.');
+    return;
+  }
+  const target = translationPrefs().lang || 'en';
+  const source = languageCode((found.post?.record?.langs || [])[0] || '');
+  article.dataset.translating = '1';
+  try {
+    const results = await Promise.all(pieces.map((piece) => translateText(piece.text, target, source)));
+    const saved = [];
+    results.forEach((text, index) => {
+      const piece = pieces[index];
+      const next = String(text || '').trim();
+      if (!next || next === piece.text.trim()) return;
+      saved.push({ node: piece.node, html: piece.html });
+      piece.node.textContent = next;
+    });
+    if (!saved.length) {
+      toast('Already in that language.');
+      return;
+    }
+    translatedPosts.set(article, saved);
+    article.dataset.translated = '1';
+    markTranslated(article);
+  } catch {
+    openTranslator(pieces[0].text, target);
+  } finally {
+    delete article.dataset.translating;
+  }
+}
+
 async function moreMenu(anchor, found) {
   const author = found.post.author || {};
   const own = author.did && author.did === myDid();
@@ -13087,12 +13318,17 @@ async function moreMenu(anchor, found) {
     try { rememberMyHighlights(await api.readShelf(myDid())); } catch { myHighlights = new Map(); }
   }
   const pinnedUri = me.profile?.pinnedPost?.uri || me.profile?.pinnedPost?.post?.uri || '';
-  const items = [
+  const items = [];
+  if (translationPrefs().on) {
+    const showing = found.article?.dataset.translated === '1';
+    items.push({ id: showing ? 'show-original' : 'translate', label: showing ? 'Show original' : 'Translate' });
+  }
+  items.push(
     { id: 'share', label: 'Share' },
     { id: 'copy', label: 'Copy link' },
     { id: 'copy-text', label: 'Copy text' },
     { id: 'quote', label: 'Quote' },
-  ];
+  );
   items.push({ id: 'send-chat', label: 'Send in chat' });
   if (found.article.dataset.bookmarked === '1') items.push({ id: 'unbookmark', label: 'Remove bookmark', danger: true });
   if (own) {
@@ -13660,6 +13896,7 @@ async function onMenu(event) {
     }
     return;
   }
+  if (id === 'profile-posts') return togglePostNotes();
   if (id === 'profile-mute') {
     const profile = shownProfile;
     if (!profile?.did || !signedIn()) return requireSignIn();
@@ -13713,6 +13950,8 @@ async function onMenu(event) {
   if (id.startsWith('switch-account:')) return switchAccount(id.slice('switch-account:'.length));
   if (id === 'signout-go') return signOut();
   if (!found) return;
+  if (id === 'translate') return translatePost(found);
+  if (id === 'show-original') return showOriginal(found);
   if (!['copy', 'copy-text', 'share', 'quote'].includes(id) && !signedIn()) return requireSignIn();
   if (id === 'quote') return openComposer({ quote: found.post });
   if (id === 'unbookmark') return toggleBookmark(found);
@@ -15151,6 +15390,11 @@ function bind() {
     if (!arcade || !$('game')?.open) return;
     const typing = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
     if (typing) return;
+    if ((event.key === ' ' || event.code === 'Space') && arcade.state?.id === 'soccer') {
+      event.preventDefault();
+      if (!event.repeat) soccerKickNow();
+      return;
+    }
     const dir = arcadeKey(event.key);
     if (!dir) return;
     event.preventDefault();
@@ -16471,7 +16715,7 @@ async function boot() {
   });
   window.addEventListener('pagehide', () => { pulsePresence(true, 'away'); });
   setInterval(() => { if (document.visibilityState === 'visible') refreshBadge(); }, 4000);
-  setInterval(() => { pulsePresence(false); }, 30000);
+  setInterval(() => { pulsePresence(false); }, 60_000);
   setInterval(() => { if (document.visibilityState === 'visible') showPresence(document); }, 60000);
   setInterval(() => { if (document.visibilityState === 'visible') refreshCerts(true); }, 5 * 60 * 1000);
   window.addEventListener('resize', placeOpenLayers);
