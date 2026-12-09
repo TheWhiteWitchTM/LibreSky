@@ -58,6 +58,7 @@ const PATHS = {
   'user-plus': '<path fill="currentColor" d="M8.2 11.2a3.1 3.1 0 1 0-3.1-3.1 3.1 3.1 0 0 0 3.1 3.1zM2.6 18.6a5.6 5.6 0 0 1 10.4-2.6.8.8 0 0 1-.2 1.1 4.6 4.6 0 0 0-1.2 1.5.7.7 0 0 1-.7.7H3.3a.7.7 0 0 1-.7-.7zM18 8.2V11h2.6v1.6H18v2.6h-1.6V12.6H13.8V11H16.4V8.2H18z"/>',
   pencil: '<path fill="currentColor" d="m14.2 4.2 3.6 3.6L8 17.6H4.4V14zM16.4 3.4l1.2-1.2a1.5 1.5 0 0 1 2.1 0l1.1 1.1a1.5 1.5 0 0 1 0 2.1l-1.2 1.2z"/>',
   send: '<path fill="currentColor" d="M3.4 11.2 20.4 4.4l-6.6 15.2-2.3-6.1-8.1-2.3z"/>',
+  download: '<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 4v9M8.5 9.5 12 13l3.5-3.5M5 16.5V19h14v-2.5"/>',
   expand: '<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 4H4v5M15 4h5v5M20 15v5h-5M4 15v5h5"/>',
   stop: '<rect x="7" y="7" width="10" height="10" rx="1.6" fill="currentColor"/>',
 };

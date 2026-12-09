@@ -182,7 +182,7 @@ export function parseLinks(value: unknown): SocialLink[] {
 }
 
 export function profileTabIds(input: { highlights?: number; articles?: number; current?: string } = {}): string[] {
-  const ids = ['posts', 'replies'];
+  const ids = ['posts', 'replies', 'reposts'];
   if ((input.highlights || 0) > 0 || input.current === 'highlights') ids.push('highlights');
   if ((input.articles || 0) > 0 || input.current === 'articles') ids.push('articles');
   ids.push('media', 'likes');

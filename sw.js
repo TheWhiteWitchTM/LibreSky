@@ -1,4 +1,4 @@
-const CACHE = 'libresky-2026-12-08-bell';
+const CACHE = 'libresky-2026-12-09-media';
 
 const SHELL = [
   './',
@@ -13,6 +13,7 @@ const SHELL = [
   './js/mesh.js',
   './js/arcade.js',
   './js/gif.js',
+  './js/gallery.js',
   './js/ice.js',
   './js/share.js',
   './js/api.js',

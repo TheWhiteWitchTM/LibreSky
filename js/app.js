@@ -79,7 +79,17 @@ import {
   soundPrefs,
 } from './session.js';
 import { AI_SYSTEM, AI_TIMEOUT_MS, activeAi, aiLog, aiReady, aiSource, askAi, clearAiLog, clearLocalAi, cloudProviders, detectLocalServers, draftRewriteMessages, fitDraft, listRemoteAi, loadAi, loadLocalAi, localRuntimeName, onDesktopApp, prepareAi, providerById, removeRemoteAi, resolveAi, saveLocalAi, setActiveRemote, setAiSource, subscribeAiLog } from './ai.js';
-import { accountGone, aiTag, applySettledConvos, applyShortLinks, caretToken, caretWord, convoIsRequest, convoUnread, escapeHtml, followBackDue, followCleanupMatch, followSpam, forceStyles, fullCount, graphemeLength, groupInfo, hostOf, joinCodeFromText, latestGroupCall, liveStatusActive, liveUriAllowed, memberRole, messageSender, messagesForConvo, needsFollowBack, normalizeSentMessage, notesHaveFollowBack, omitTrailingPostLink, ownUnread, parseCallMessage, parseGameMessage, parseHash, parsePlayMessage, parseShareMessage, partitionConvos, playLine, postHash, profileHash, replyTargets, richText, shouldFollowBack, streamPlayer, styleFlags, tagFromQuery, timeAgo, toShortUrl, toggleStyle, trailingUrl, trimLink, withoutTrailingUrl } from './util.js';
+import {
+  fileName,
+  galleryCells,
+  galleryHtml,
+  mediaFilter,
+  mediaTabLabel,
+  playlistTargets,
+  profileShots,
+  repostItems,
+} from './gallery.js';
+import { accountGone, aiTag, applySettledConvos, applyShortLinks, caretToken, caretWord, convoIsRequest, convoUnread, escapeHtml, followBackDue, followCleanupMatch, followSpam, forceStyles, fullCount, graphemeLength, groupInfo, hostOf, joinCodeFromText, latestGroupCall, liveStatusActive, liveUriAllowed, memberRole, messageSender, messagesForConvo, needsFollowBack, normalizeSentMessage, notesHaveFollowBack, omitTrailingPostLink, ownUnread, parseCallMessage, parseGameMessage, parseHash, parsePlayMessage, parseShareMessage, partitionConvos, playLine, postHash, profileHash, replyTargets, richText, safeUrl, shouldFollowBack, streamPlayer, styleFlags, tagFromQuery, timeAgo, toShortUrl, toggleStyle, trailingUrl, trimLink, withoutTrailingUrl } from './util.js';
 import { activeMatch, applyMove, boardView, chooseMove, describe, flipped, gameById, gameLine, gamesPageHtml, logHtml, pickSquare, promoHtml, replayGame, resultOf, startGame } from './games.js';
 import { arcadeCues, arcadeTitle, drawArcade, isArcade, queueDir, queueHockey, queuePong, queueSoccer, startHockey, startPong, startSnakes, startSoccer, stepHockey, stepPong, stepSnakes, stepSoccer } from './arcade.js';
 import { gifDescription, gifRecordUrl, isAnimatedGif } from './gif.js';
@@ -242,7 +252,8 @@ let laneSaveChain = Promise.resolve();
 let shownProfile = null;
 let profileLinkViews = [];
 let profileFeatured = new Set();
-let profileTab = { actor: '', tab: 'posts' };
+let profileTab = { actor: '', tab: 'posts', media: 'all' };
+let profileOlder = null;
 let profileShelf = { links: [], highlights: [], articles: [] };
 let myHighlights = null;
 const navStack = [];
@@ -529,7 +540,9 @@ function tabStrip(tabs, { menuAct = '', menuLabel = 'More', sticky = false } = {
     const selected = tab.external ? '' : ` aria-selected="${tab.on ? 'true' : 'false'}"`;
     const named = tab.aria ? ` aria-label="${escapeHtml(tab.aria)}"` : '';
     const mark = tab.flag === 'ua' ? uaFlag() : (tab.directory ? dirMark() : '');
-    return `<a role="${role}" href="${escapeHtml(tab.href)}"${selected}${named}${explore}${external}>${mark}<span>${escapeHtml(tab.label)}</span></a>`;
+    const link = `<a role="${role}" href="${escapeHtml(tab.href)}"${selected}${named}${explore}${external}>${mark}<span>${escapeHtml(tab.label)}</span></a>`;
+    if (!tab.caret) return link;
+    return `<span class="tab-choice">${link}<button type="button" class="tab-caret" data-act="${escapeHtml(tab.caret.act)}" aria-haspopup="menu" aria-label="${escapeHtml(tab.caret.label)}">${CHEVRON_DOWN}</button></span>`;
   }).join('');
   const menu = menuAct
     ? `<button type="button" class="tab-menu" data-act="${escapeHtml(menuAct)}" aria-label="${escapeHtml(menuLabel)}">${icon('more')}</button>`
@@ -3811,6 +3824,7 @@ async function showList(uri) {
 const PROFILE_FILTERS = {
   posts: ['posts_and_author_threads', 'Posts'],
   replies: ['posts_with_replies', 'Replies'],
+  reposts: ['posts_with_replies', 'Reposts'],
   media: ['posts_with_media', 'Media'],
   likes: ['likes', 'Likes'],
 };
@@ -3818,6 +3832,7 @@ const PROFILE_FILTERS = {
 const PROFILE_LABELS = {
   posts: 'Posts',
   replies: 'Replies',
+  reposts: 'Reposts',
   highlights: 'Highlights',
   articles: 'Articles',
   media: 'Media',
@@ -3828,18 +3843,28 @@ function emptyShelf() {
   return { links: [], highlights: [], articles: [] };
 }
 
-function profileTabs(actor, current, links = []) {
+function profileTabs(actor, current, links = [], media = 'all') {
   const own = signedIn() && shownProfile?.did === myDid();
   const ids = api.profileTabIds({
     highlights: profileShelf.highlights.length,
     articles: profileShelf.articles.length || (own ? 1 : 0),
     current,
   });
-  const tabs = ids.map((id) => ({
-    href: id === 'posts' ? `#/profile/${encodeURIComponent(actor)}` : `#/profile/${encodeURIComponent(actor)}/${id}`,
-    label: PROFILE_LABELS[id] || id,
-    on: id === current,
-  }));
+  const tabs = ids.map((id) => {
+    const on = id === current;
+    let href = id === 'posts' ? `#/profile/${encodeURIComponent(actor)}` : `#/profile/${encodeURIComponent(actor)}/${id}`;
+    let label = PROFILE_LABELS[id] || id;
+    let caret = null;
+    if (id === 'media') {
+      const filter = mediaFilter(media);
+      label = mediaTabLabel(filter);
+      href = filter === 'all'
+        ? `#/profile/${encodeURIComponent(actor)}/media`
+        : `#/profile/${encodeURIComponent(actor)}/media/${filter}`;
+      caret = { act: 'media-filter', label: 'Choose images or videos' };
+    }
+    return { href, label, on, caret };
+  });
   links.forEach((link) => {
     if (link?.href && link?.label) tabs.push({ href: link.href, label: link.label, on: false });
   });
@@ -3882,7 +3907,7 @@ function paintProfileTabs() {
   if (!host || !profileTab.actor) return;
   forgetStrips(host);
   const links = profileLinkViews.map((view) => featuredTab(view)).filter(Boolean);
-  host.innerHTML = tabStrip(profileTabs(profileTab.actor, profileTab.tab, links), {
+  host.innerHTML = tabStrip(profileTabs(profileTab.actor, profileTab.tab, links, profileTab.media), {
     menuAct: 'profile-menu',
     menuLabel: 'Profile menu',
     sticky: true,
@@ -3958,14 +3983,119 @@ async function showArticles() {
   }
 }
 
+async function walkAuthorFeed(profile, token, filter, accept, minimum, budget, cursor) {
+  const matched = [];
+  let next = cursor || undefined;
+  for (let page = 0; page < budget && matched.length < minimum; page += 1) {
+    const data = await api.getAuthorFeed(profile.handle || profile.did, filter, next, undefined, 40);
+    if (token !== generation) return null;
+    const incoming = next || '';
+    matched.push(...accept(data.feed || []));
+    const returned = data.cursor || '';
+    if (!returned || returned === incoming) {
+      next = '';
+      break;
+    }
+    next = returned;
+  }
+  return { matched, cursor: next || '' };
+}
+
+function clearProfilePager() {
+  pager?.disconnect();
+  pager = null;
+  document.querySelectorAll('#view .sentinel').forEach((node) => node.remove());
+}
+
+function armProfileWalk(token, cursor, found, load) {
+  const view = $('view');
+  view?.querySelector('.lang-wait')?.remove();
+  view?.querySelector('[data-act="profile-older"]')?.closest('.toolbar')?.remove();
+  if (!cursor || token !== generation) {
+    profileOlder = null;
+    clearProfilePager();
+    return;
+  }
+  if (found) {
+    profileOlder = null;
+    pagerFor(cursor, load);
+    return;
+  }
+  clearProfilePager();
+  profileOlder = () => load(cursor);
+  view?.insertAdjacentHTML('beforeend', '<p class="dim lang-wait">Nothing in the latest posts. Keep looking goes further back.</p><div class="toolbar"><button type="button" class="text-btn" data-act="profile-older">Keep looking</button></div>');
+}
+
+function paintGallery(tiles) {
+  const cells = galleryCells(tiles);
+  const view = $('view');
+  if (!view || !cells) return;
+  view.querySelector('.lang-wait')?.remove();
+  view.querySelector('[data-act="profile-older"]')?.closest('.toolbar')?.remove();
+  const grid = view.querySelector('.media-grid');
+  if (grid) {
+    grid.insertAdjacentHTML('beforeend', cells);
+    return;
+  }
+  const html = `<div class="media-grid">${cells}</div>`;
+  const sentinel = view.querySelector('.sentinel');
+  if (sentinel) sentinel.insertAdjacentHTML('beforebegin', html);
+  else view.insertAdjacentHTML('beforeend', html);
+}
+
+async function showRepostTab(profile, token, head, action) {
+  const first = await walkAuthorFeed(profile, token, 'posts_with_replies', repostItems, 10, 12);
+  if (!first || token !== generation) return;
+  resetPosts();
+  const postsHtml = feedHtml(first.matched);
+  const blank = postsHtml || (first.cursor ? '' : emptyHtml('No reposts', 'Nothing in this tab yet.'));
+  finishProfile(profile, token, `${head}${blank}`, action);
+  const load = async (cursor) => {
+    const page = await walkAuthorFeed(profile, token, 'posts_with_replies', repostItems, 10, 12, cursor);
+    if (!page || token !== generation) return;
+    if (page.matched.length) {
+      resetPosts();
+      paintFeed(page.matched, { append: true });
+    }
+    if (!page.cursor && !page.matched.length && !$('view')?.querySelector('.post')) {
+      $('view')?.insertAdjacentHTML('beforeend', emptyHtml('No reposts', 'Nothing in this tab yet.'));
+    }
+    armProfileWalk(token, page.cursor, page.matched.length > 0, load);
+  };
+  armProfileWalk(token, first.cursor, first.matched.length > 0, load);
+}
+
+async function showMediaTab(profile, token, head, action, filter) {
+  const apiFilter = filter === 'videos' ? 'posts_with_video' : 'posts_with_media';
+  const accept = (feed) => profileShots(feed, { filter, did: profile.did });
+  const first = await walkAuthorFeed(profile, token, apiFilter, accept, 18, 8);
+  if (!first || token !== generation) return;
+  const grid = galleryHtml(first.matched);
+  const title = filter === 'images' ? 'No images' : filter === 'videos' ? 'No videos' : 'No media';
+  const blank = grid || (first.cursor ? '' : emptyHtml(title, 'Nothing in this tab yet.'));
+  finishProfile(profile, token, `${head}${blank}`, action);
+  const load = async (cursor) => {
+    const page = await walkAuthorFeed(profile, token, apiFilter, accept, 18, 8, cursor);
+    if (!page || token !== generation) return;
+    if (page.matched.length) paintGallery(page.matched);
+    if (!page.cursor && !page.matched.length && !$('view')?.querySelector('.media-tile')) {
+      $('view')?.insertAdjacentHTML('beforeend', emptyHtml(title, 'Nothing in this tab yet.'));
+    }
+    armProfileWalk(token, page.cursor, page.matched.length > 0, load);
+  };
+  armProfileWalk(token, first.cursor, first.matched.length > 0, load);
+}
+
 async function showProfile(actor, tab, nav = 'profile') {
   const token = ++generation;
-  const current = PROFILE_LABELS[tab] ? tab : 'posts';
+  const picked = tab === 'images' || tab === 'videos' ? tab : 'all';
+  const current = tab === 'images' || tab === 'videos' ? 'media' : (PROFILE_LABELS[tab] ? tab : 'posts');
   shownProfile = null;
   profileLinkViews = [];
   profileFeatured = new Set();
   profileShelf = emptyShelf();
-  profileTab = { actor, tab: current };
+  profileOlder = null;
+  profileTab = { actor, tab: current, media: current === 'media' ? picked : 'all' };
   setChrome({ title: nav === 'articles' ? 'Articles' : 'Profile', nav, back: true });
   showSkeletons();
   try {
@@ -3999,6 +4129,14 @@ async function showProfile(actor, tab, nav = 'profile') {
     }
     if (current === 'articles') {
       finishProfile(profile, token, `${head}${articlesBody(profile)}`, action);
+      return;
+    }
+    if (current === 'reposts') {
+      await showRepostTab(profile, token, head, action);
+      return;
+    }
+    if (current === 'media') {
+      await showMediaTab(profile, token, head, action, profileTab.media);
       return;
     }
     let feed;
@@ -4098,7 +4236,7 @@ function paintAttachCurrent() {
     if (!view?.uri) return '';
     return `<div class="lane-row"><span><strong>${escapeHtml(label)}</strong></span><button type="button" class="danger mini" data-act="shelf-unpin" data-uri="${escapeHtml(view.uri)}">Remove</button></div>`;
   }).join('');
-  host.innerHTML = `<p class="dim">Posts, Replies, Media, and Likes stay. Remove takes an attached link off this row.</p>${rows || '<p class="dim">Nothing attached yet.</p>'}`;
+  host.innerHTML = `<p class="dim">Posts, Replies, Reposts, Media, and Likes stay. Remove takes an attached link off this row.</p>${rows || '<p class="dim">Nothing attached yet.</p>'}`;
 }
 
 async function resolveFeatured(ref) {
@@ -6986,6 +7124,60 @@ function saveBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
+async function saveVideoFile(playlistUrl, name, onProgress) {
+  let url = playlistUrl;
+  for (let hop = 0; hop < 4; hop += 1) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('Could not download that video.');
+    const parsed = playlistTargets(await response.text(), url);
+    if (parsed.kind === 'master') {
+      if (!parsed.href || parsed.href === url) throw new Error('Could not download that video.');
+      url = parsed.href;
+      continue;
+    }
+    if (!parsed.segments.length) throw new Error('Could not download that video.');
+    if (parsed.segments.length > 2000) throw new Error('That video is too large to download here.');
+    const parts = [];
+    for (let index = 0; index < parsed.segments.length; index += 1) {
+      const piece = await fetch(parsed.segments[index]);
+      if (!piece.ok) throw new Error('Could not download that video.');
+      parts.push(await piece.arrayBuffer());
+      onProgress?.(index + 1, parsed.segments.length);
+    }
+    return {
+      blob: new Blob(parts, { type: parsed.ext === 'mp4' ? 'video/mp4' : 'video/mp2t' }),
+      name: fileName(name, parsed.ext),
+    };
+  }
+  throw new Error('Could not download that video.');
+}
+
+async function saveProfileMedia(button) {
+  const url = button.dataset.url || '';
+  const name = button.dataset.name || 'video.ts';
+  if (button.dataset.kind !== 'video' || !safeUrl(url)) {
+    showError('Could not download that video.');
+    return;
+  }
+  const label = button.getAttribute('aria-label') || 'Download video';
+  button.disabled = true;
+  button.setAttribute('aria-label', 'Downloading');
+  try {
+    const saved = await saveVideoFile(url, name, (done, total) => {
+      if (button.isConnected && total) button.setAttribute('aria-label', `Downloading ${Math.round((done / total) * 100)}%`);
+    });
+    saveBlob(saved.blob, saved.name);
+    toast('Saved the video.');
+  } catch (error) {
+    showError(error?.message || 'Could not download that video.');
+  } finally {
+    if (button.isConnected) {
+      button.disabled = false;
+      button.setAttribute('aria-label', label);
+    }
+  }
+}
+
 async function loadDesktopManifest() {
   if (desktopManifest) return desktopManifest;
   const response = await fetch('./download/manifest.json', { cache: 'no-cache' });
@@ -8966,7 +9158,7 @@ function tourStepList() {
     {
       kicker: 'Profile',
       title: 'Your posts, and what you attach',
-      copy: 'Posts, Replies, Media, and Likes stay on the row. Feeds, lists, and starter packs you attach sit beside them. Remove takes one off.',
+      copy: 'Posts, Replies, Reposts, Media, and Likes stay on the row. Media is a gallery, and the arrow chooses images or videos. Feeds, lists, and starter packs you attach sit beside them. Remove takes one off.',
       targets: ['[data-nav="profile"]'],
     },
     {
@@ -9312,6 +9504,7 @@ function route(options = {}) {
   if (a === 'profile' && b && c === 'post' && d) return showThread(b, d);
   if (a === 'profile' && b && c === 'article' && d) return showArticle(b, d);
   if (a === 'profile' && b && (c === 'followers' || c === 'following')) return showPeople(b, c);
+  if (a === 'profile' && b && c === 'media' && (d === 'images' || d === 'videos')) return showProfile(b, d);
   if (a === 'profile' && b) return showProfile(b, c || 'posts');
   return showHome({ kind: 'following' });
 }
@@ -10649,7 +10842,10 @@ function openMenu(anchor, items) {
     return true;
   }).map((item) => {
     const mark = item.icon ? icon(item.icon) : '';
-    return `<button type="button" class="${item.danger ? 'is-danger' : ''}" data-menu="${escapeHtml(item.id)}" ${item.disabled ? 'disabled' : ''}>${mark}${escapeHtml(item.label)}</button>`;
+    const classes = [item.danger ? 'is-danger' : '', item.selected ? 'is-on' : ''].filter(Boolean).join(' ');
+    const classAttr = classes ? ` class="${classes}"` : '';
+    const checked = item.selected ? ' aria-checked="true"' : '';
+    return `<button type="button"${classAttr} data-menu="${escapeHtml(item.id)}"${checked}${item.disabled ? ' disabled' : ''}>${mark}${escapeHtml(item.label)}</button>`;
   }).join('');
   showLayer(menu);
   if (anchor?.getBoundingClientRect) {
@@ -10678,6 +10874,18 @@ const MORE_LINKS = [
   { id: 'go-privacy', label: 'Privacy' },
   { id: 'go-terms', label: 'Terms' },
 ];
+
+function openMediaFilter(anchor) {
+  const actor = profileTab.actor;
+  if (!actor) return;
+  const filter = mediaFilter(profileTab.media);
+  const choice = (id, label) => ({ id: `media-filter:${id}`, label, selected: filter === id });
+  toggleMenu(anchor, [
+    choice('all', 'Media'),
+    choice('images', 'Images'),
+    choice('videos', 'Videos'),
+  ]);
+}
 
 function openMoreMenu(anchor) {
   const sidebarOpen = window.matchMedia('(min-width: 721px)').matches;
@@ -10959,7 +11167,7 @@ function paintAttachKinds() {
   if (title) title.textContent = attachMode === 'profile' ? 'Attach to your profile' : 'Attach to this post';
   if (note) {
     note.textContent = attachMode === 'profile'
-      ? 'Added links sit on your profile row. Remove takes one off. Posts, Replies, Media, and Likes stay.'
+      ? 'Added links sit on your profile row. Remove takes one off. Posts, Replies, Reposts, Media, and Likes stay.'
       : 'This is embedded in the post, so other Bluesky apps show it too.';
   }
   paintAttachCurrent();
@@ -12203,7 +12411,7 @@ async function handleChromeAct(act, event) {
     }
     return true;
   }
-  if (act === 'tab-menu' || act === 'profile-menu' || act === 'nav-more' || act === 'more' || act === 'repost' || act === 'search-menu') return true;
+  if (act === 'tab-menu' || act === 'profile-menu' || act === 'nav-more' || act === 'more' || act === 'repost' || act === 'search-menu' || act === 'media-filter') return true;
   if (act === 'lane-up' || act === 'lane-down' || act === 'lane-remove' || act === 'lane-add') {
     event.preventDefault();
     editLaneDraft(act, button);
@@ -12947,7 +13155,7 @@ async function onClick(event) {
     toggleAccountCard(event.target.closest('[data-act="account-card"]'));
     return;
   }
-  if (act === 'more' || act === 'repost' || act === 'profile-menu' || act === 'tab-menu' || act === 'nav-more' || act === 'search-menu') {
+  if (act === 'more' || act === 'repost' || act === 'profile-menu' || act === 'tab-menu' || act === 'nav-more' || act === 'search-menu' || act === 'media-filter') {
     event.preventDefault();
     const button = event.target.closest('[data-act]');
     if (act === 'more' || act === 'repost') {
@@ -12956,7 +13164,8 @@ async function onClick(event) {
         if (act === 'more') moreMenu(button, found);
         else repostMenu(button, found);
       }
-    } else if (act === 'profile-menu') openProfileMenu(button);
+    } else if (act === 'media-filter') openMediaFilter(button);
+    else if (act === 'profile-menu') openProfileMenu(button);
     else if (act === 'tab-menu') openHomeTabMenu(button);
     else if (act === 'search-menu') openSearchMenu(button);
     else openMoreMenu(button);
@@ -12966,6 +13175,19 @@ async function onClick(event) {
     event.preventDefault();
     const button = event.target.closest('[data-file]');
     if (button?.dataset.file) saveDesktopZip(button.dataset.file, button);
+    return;
+  }
+  if (act === 'media-download') {
+    event.preventDefault();
+    const button = event.target.closest('[data-act="media-download"]');
+    if (button) saveProfileMedia(button);
+    return;
+  }
+  if (act === 'profile-older') {
+    event.preventDefault();
+    const button = event.target.closest('[data-act="profile-older"]');
+    if (button) button.disabled = true;
+    Promise.resolve(profileOlder?.()).catch((error) => showError(error?.message || 'Could not load more.'));
     return;
   }
   if (act === 'dictate') {
@@ -14007,6 +14229,17 @@ async function onMenu(event) {
   const found = $('menu')._post;
   closeMenu();
   if (!id) return;
+  if (id.startsWith('media-filter:')) {
+    const filter = id.slice('media-filter:'.length);
+    const actor = profileTab.actor;
+    if (!actor) return;
+    const next = filter === 'images' || filter === 'videos'
+      ? `#/profile/${encodeURIComponent(actor)}/media/${filter}`
+      : `#/profile/${encodeURIComponent(actor)}/media`;
+    if ((location.hash || '#') === next) route();
+    else location.hash = next;
+    return;
+  }
   if (id === 'go-lists') return void (location.hash = '#/lists');
   if (id === 'go-feeds') return void (location.hash = '#/feeds');
   if (id === 'go-packs') return void (location.hash = '#/packs');
@@ -15547,7 +15780,7 @@ function bind() {
   document.addEventListener('click', (event) => {
     if (!event.target.closest('.alpha-wrap')) closeAlphaMenu();
     if (!event.target.closest('#app-menu, #app-menu-btn')) closeAppMenu();
-    if (!event.target.closest('#menu, [data-act="more"], [data-act="nav-more"], [data-act="tab-menu"], [data-act="search-menu"], [data-act="profile-menu"], [data-act="repost"], #account-btn, #more-btn')) closeMenu();
+    if (!event.target.closest('#menu, [data-act="more"], [data-act="nav-more"], [data-act="tab-menu"], [data-act="search-menu"], [data-act="profile-menu"], [data-act="repost"], [data-act="media-filter"], #account-btn, #more-btn')) closeMenu();
     if (!event.target.closest('#suggest, #compose-text, #chat-text, #ai-text, #new-chat-handle')) hideSuggest();
     if (!event.target.closest('#hovercard, [data-act="account-card"]')) closeHover();
   });
