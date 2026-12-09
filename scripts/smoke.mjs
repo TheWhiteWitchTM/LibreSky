@@ -26,7 +26,7 @@ assert.doesNotMatch(shellCss, /\.card img\s*\{[^}]*max-height:\s*180px/);
 assert.match(shellCss, /\.card img\s*\{[^}]*height:\s*auto/);
 assert.match(shellHtml, /<dialog id="login" hidden>/);
 assert.match(shellHtml, /app\.css\?v=20261208c/);
-assert.match(shellHtml, /app\.js\?v=20261208c/);
+assert.match(shellHtml, /app\.js\?v=20261209a/);
 assert.match(shellHtml, /id="fail-signin"/);
 assert.equal(sessionLost('The session was deleted by another process'), true);
 assert.equal(sessionLost('The session was revoked'), true);

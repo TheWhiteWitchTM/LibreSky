@@ -4090,10 +4090,14 @@ async function showProfile(actor, tab, nav = 'profile') {
   const token = ++generation;
   const picked = tab === 'images' || tab === 'videos' ? tab : 'all';
   const current = tab === 'images' || tab === 'videos' ? 'media' : (PROFILE_LABELS[tab] ? tab : 'posts');
-  shownProfile = null;
-  profileLinkViews = [];
-  profileFeatured = new Set();
-  profileShelf = emptyShelf();
+  const sameId = (left, right) => String(left || '').toLowerCase() === String(right || '').toLowerCase();
+  const sameProfile = Boolean(scrollHold && shownProfile && (sameId(shownProfile.handle, actor) || sameId(shownProfile.did, actor)));
+  if (!sameProfile) {
+    shownProfile = null;
+    profileLinkViews = [];
+    profileFeatured = new Set();
+    profileShelf = emptyShelf();
+  }
   profileOlder = null;
   profileTab = { actor, tab: current, media: current === 'media' ? picked : 'all' };
   setChrome({ title: nav === 'articles' ? 'Articles' : 'Profile', nav, back: true });
@@ -9396,6 +9400,7 @@ function goBack() {
 }
 
 function scrollPageTop() {
+  scrollPin += 1;
   const root = document.scrollingElement || document.documentElement;
   root.scrollTop = 0;
   document.body.scrollTop = 0;
@@ -9403,21 +9408,90 @@ function scrollPageTop() {
 
 let scrollHold = null;
 let scrollHoldTimer = 0;
+let scrollPin = 0;
+let routedHash = '';
+let tabScrollY = 0;
+let tabScrollAt = 0;
+
+const PROFILE_SECTIONS = new Set(['posts', 'replies', 'reposts', 'highlights', 'articles', 'media', 'likes']);
+
+function hashParts(hash) {
+  const raw = String(hash || '').replace(/^#/, '');
+  const path = raw.startsWith('/') ? raw : `/${raw}`;
+  return path.split('/').filter(Boolean).map((part) => {
+    try { return decodeURIComponent(part); } catch { return part; }
+  });
+}
+
+// Posts, Replies, Reposts, and the notification filters are one page. A new post or a new person is not.
+function viewSectionKey(hash) {
+  const [page, id, section] = hashParts(hash);
+  if (page === 'notifications') return 'notifications';
+  if (page === 'profile' && id && (!section || PROFILE_SECTIONS.has(section))) return `profile:${id.toLowerCase()}`;
+  return '';
+}
+
+function rememberTabScroll() {
+  tabScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+  tabScrollAt = Date.now();
+}
+
+function sectionTabOn(linkHash, pageHash) {
+  if (linkHash === pageHash) return true;
+  const link = hashParts(linkHash);
+  const page = hashParts(pageHash);
+  if (link[0] !== 'profile' || page[0] !== 'profile') return false;
+  if ((link[1] || '').toLowerCase() !== (page[1] || '').toLowerCase()) return false;
+  return (link[2] || 'posts') === (page[2] || 'posts');
+}
+
+function markSectionTab(hash) {
+  document.querySelectorAll('.tab-strip a[role="tab"]').forEach((link) => {
+    link.setAttribute('aria-selected', sectionTabOn(link.getAttribute('href') || '', hash) ? 'true' : 'false');
+  });
+}
+
+function sectionKeepScroll(previous, next) {
+  const key = viewSectionKey(next);
+  const here = previous || '#/';
+  const dest = next || '#/';
+  if (!key || key !== viewSectionKey(here) || here === dest) return null;
+  const live = window.scrollY || document.documentElement.scrollTop || 0;
+  if (Date.now() - tabScrollAt < 1500) return Math.max(live, tabScrollY);
+  return live;
+}
+
+function dropTabFocus() {
+  const active = document.activeElement;
+  if (!active || active === document.body) return;
+  // Removing the focused tab sends the page to the top. Blur it first.
+  if (!active.closest?.('.tab-strip, #tabs, #profile-tabs')) return;
+  active.blur();
+}
+
+function applyScroll(y) {
+  const root = document.scrollingElement || document.documentElement;
+  if (root.scrollTop !== y) root.scrollTop = y;
+  if (document.body.scrollTop !== y) document.body.scrollTop = y;
+}
 
 function holdPageScroll(y) {
+  scrollPin += 1;
+  dropTabFocus();
   scrollHold = { y, armed: false };
   clearTimeout(scrollHoldTimer);
   scrollHoldTimer = setTimeout(() => { scrollHold = null; }, 4000);
   // Arm after this turn, so removing the new-posts link does not count as the reload.
   setTimeout(() => { if (scrollHold) scrollHold.armed = true; }, 0);
-  const root = document.scrollingElement || document.documentElement;
-  root.scrollTop = y;
-  document.body.scrollTop = y;
-  requestAnimationFrame(() => {
-    if (!scrollHold || scrollHold.armed) return;
-    root.scrollTop = scrollHold.y;
-    document.body.scrollTop = scrollHold.y;
-  });
+  applyScroll(y);
+  let frames = 0;
+  const pin = () => {
+    if (!scrollHold || scrollHold.y !== y) return;
+    applyScroll(y);
+    frames += 1;
+    if (frames < 10) requestAnimationFrame(pin);
+  };
+  requestAnimationFrame(pin);
 }
 
 function releaseScrollHold() {
@@ -9431,7 +9505,24 @@ function releaseScrollHold() {
   if (max < 1 && y > 0 && view.scrollHeight < 80) return;
   root.scrollTop = Math.min(y, max);
   document.body.scrollTop = root.scrollTop;
+  const applied = root.scrollTop;
   scrollHold = null;
+  const pinId = ++scrollPin;
+  let frames = 0;
+  const pin = () => {
+    if (pinId !== scrollPin) return;
+    const rootNow = document.scrollingElement || document.documentElement;
+    const maxNow = Math.max(0, rootNow.scrollHeight - rootNow.clientHeight);
+    const want = Math.min(applied, maxNow);
+    const now = rootNow.scrollTop || 0;
+    if (want > 80 && now < 8) {
+      rootNow.scrollTop = want;
+      document.body.scrollTop = want;
+    }
+    frames += 1;
+    if (frames < 6) requestAnimationFrame(pin);
+  };
+  requestAnimationFrame(pin);
 }
 
 function watchScrollHold() {
@@ -9451,8 +9542,17 @@ function watchScrollHold() {
 }
 
 function route(options = {}) {
-  if (Number.isFinite(options.keepScroll)) holdPageScroll(options.keepScroll);
-  else {
+  const nextHash = location.hash || '#/';
+  let keep = options.keepScroll;
+  if (!Number.isFinite(keep)) {
+    const held = sectionKeepScroll(routedHash, nextHash);
+    if (held != null) keep = held;
+  }
+  routedHash = nextHash;
+  if (Number.isFinite(keep)) {
+    if (viewSectionKey(nextHash)) markSectionTab(nextHash);
+    holdPageScroll(keep);
+  } else {
     scrollHold = null;
     clearTimeout(scrollHoldTimer);
     scrollPageTop();
@@ -14236,7 +14336,8 @@ async function onMenu(event) {
     const next = filter === 'images' || filter === 'videos'
       ? `#/profile/${encodeURIComponent(actor)}/media/${filter}`
       : `#/profile/${encodeURIComponent(actor)}/media`;
-    if ((location.hash || '#') === next) route();
+    rememberTabScroll();
+    if ((location.hash || '#') === next) route({ keepScroll: tabScrollY });
     else location.hash = next;
     return;
   }
@@ -16551,6 +16652,17 @@ function bind() {
     if (tune?.open) tune.close();
     route();
   });
+  document.addEventListener('click', (event) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest?.('a[href^="#"]');
+    if (!link || link.target === '_blank' || !link.closest('.tab-strip')) return;
+    const href = link.getAttribute('href') || '';
+    const here = location.hash || '#/';
+    if (!viewSectionKey(href) || viewSectionKey(href) !== viewSectionKey(here)) return;
+    rememberTabScroll();
+    event.preventDefault();
+    if (here !== href) location.hash = href;
+  }, true);
   document.querySelectorAll('[data-nav]').forEach((link) => {
     link.addEventListener('click', () => {
       const href = link.getAttribute('href');

@@ -1,4 +1,4 @@
-const CACHE = 'libresky-2026-12-09-media';
+const CACHE = 'libresky-2026-12-09-scroll';
 
 const SHELL = [
   './',
