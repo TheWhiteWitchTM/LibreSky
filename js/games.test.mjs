@@ -264,6 +264,7 @@ test('the games page shows a sample board for every game', () => {
   ['Chess', 'Checkers', 'Reversi', 'Fox and hounds', 'Breakthrough', 'Connect Four', 'Five in a row', 'Table soccer'].forEach((name) => {
     assert.ok(html.includes(name));
   });
+  assert.ok(html.indexOf('data-game="four"') < html.indexOf('data-game="chess"'));
   assert.ok(html.includes('Play AI'));
   assert.ok(html.includes('LibreSky player'));
   assert.ok(html.includes('marble'));

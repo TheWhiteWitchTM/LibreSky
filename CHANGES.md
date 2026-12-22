@@ -7,9 +7,9 @@ Dates follow the days the work landed in the repository. The next pass is due af
 ## 22 December 2026
 
 - A like, repost, or bookmark from Notifications stays on the post. Refreshing that list keeps the heart, the repost, and the bookmark.
-- Another person's profile shows Followed by, the people you follow who also follow them. Better-known names come first. The same line is on the hover card. Your own profile leaves it off.
-- The app tells the server it is open about every half minute, and it says when the window closes. A pulse for someone already in the list does not ask Bluesky again, and a fresh pulse does not rewrite the list. A closed window is offline even when the last seen time is recent. A call room hears a pull as a heartbeat, and a peer who has been quiet for three minutes is gone.
-- Games adds Connect Four. Drop a disc. Four in a line wins. Play the computer, or one other person.
+- Another person's profile shows Followed by, the people you follow who also follow them. Better-known names come first. The line stays after the posts load. The same line is on the hover card. Your own profile leaves it off.
+- The app pings the server about every half minute, and the server answers. A pulse for someone already in the list does not ask Bluesky again. A closed window is offline even when the last seen time is recent. A check-in cannot drop the other accounts. A call room hears a pull as a heartbeat, and a peer who has been quiet for three minutes is gone.
+- Games opens on Connect Four. Drop a disc. Four in a line wins. Play the computer, or one other person.
 
 ## 8 December 2026
 

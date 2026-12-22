@@ -3974,8 +3974,20 @@ function profileHead(profile) {
   return `${profileHtml(profile, { links, presence, self: myDid() })}<div id="profile-tabs"></div>`;
 }
 
+function profileHeaderFor(profile) {
+  const header = document.querySelector('#view > header.profile, #view > .profile');
+  if (!header || !profile?.did) return null;
+  const href = header.querySelector('.counts a[href*="/followers"]')?.getAttribute('href') || '';
+  let target = '';
+  try { target = decodeURIComponent(href).toLowerCase(); } catch { target = href.toLowerCase(); }
+  const handle = String(profile.handle || '').toLowerCase();
+  const did = String(profile.did || '').toLowerCase();
+  if (!target.includes(`/profile/${handle}/`) && !target.includes(`/profile/${did}/`)) return null;
+  return header;
+}
+
 function paintFollowedBy(profile) {
-  const header = document.querySelector('#view > .profile, #view .profile');
+  const header = profileHeaderFor(profile);
   if (!header || !profile) return;
   const html = profile.did && profile.did === myDid() ? '' : followedByHtml(profile);
   const existing = header.querySelector('.followed-by');
@@ -3992,26 +4004,29 @@ function paintFollowedBy(profile) {
   else header.insertAdjacentHTML('beforeend', html);
 }
 
-async function loadKnownFollowers(profile, token) {
+async function loadKnownFollowers(profile, token = null) {
   if (!signedIn() || !profile?.did || profile.did === myDid()) return;
   const embedded = profile.viewer?.knownFollowers;
-  if (embedded?.followers?.length) paintFollowedBy(profile);
+  const stillHere = () => token == null || (token === generation && shownProfile?.did === profile.did);
+  if (embedded?.followers?.length && stillHere()) paintFollowedBy(profile);
   let data;
   try {
     data = await api.getKnownFollowers(profile.did);
   } catch {
     return;
   }
-  if (token !== generation || shownProfile?.did !== profile.did) return;
+  if (!stillHere()) return;
   const page = data?.followers || [];
   const followers = prominentFollowers(page, 5);
   if (!followers.length && !embedded?.followers?.length) return;
-  const count = Math.max(Number(embedded?.count) || 0, page.length, followers.length);
+  const count = Math.max(Number(embedded?.count) || 0, Number(data?.count) || 0, page.length, followers.length);
   profile.viewer = {
     ...(profile.viewer || {}),
     knownFollowers: { count, followers: followers.length ? followers : (embedded?.followers || []) },
   };
   if (shownProfile?.did === profile.did) shownProfile.viewer = profile.viewer;
+  if (profile.did) hoverProfiles.set(profile.did, profile);
+  if (profile.handle) hoverProfiles.set(profile.handle, profile);
   paintFollowedBy(profile);
 }
 
@@ -4021,6 +4036,7 @@ function finishProfile(profile, token, html, action) {
   revealProfileBanner();
   paintProfileTabs();
   $('profile-action').innerHTML = action;
+  paintFollowedBy(profile);
   paintVerifyChrome();
   remember();
   showPresence($('view'));
@@ -11968,6 +11984,13 @@ async function openHover(found) {
     card.innerHTML = hoverCardHtml(profile, myDid());
     showPresence(card);
     if (found.link?.isConnected) placeHover(card, found.link);
+    if (profile?.did && profile.did !== myDid()) {
+      await loadKnownFollowers(profile, null);
+      if (seq !== hoverSeq || hoverActor !== found.id || card._anchor !== found.link) return;
+      card.innerHTML = hoverCardHtml(profile, myDid());
+      showPresence(card);
+      if (found.link?.isConnected) placeHover(card, found.link);
+    }
   } catch {
     if (seq !== hoverSeq || hoverActor !== found.id || card._anchor !== found.link) return;
     card.innerHTML = `<div class="hover-body"><p class="dim">Could not load this account.</p></div>`;

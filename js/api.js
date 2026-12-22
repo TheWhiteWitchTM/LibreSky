@@ -166,8 +166,10 @@ export function reportUse(did, handle, pulse = false, extra = null) {
     headers: { 'Content-Type': 'application/json' },
     body,
     keepalive: true,
-  }).then((res) => {
-    if (res.ok) return true;
+  }).then(async (res) => {
+    const data = await res.json().catch(() => null);
+    // The server answers { ok: true, pong: true } when it still has this account.
+    if (res.ok && data?.ok === true) return true;
     if (censusAt.get(call.did) === call.at) censusAt.delete(call.did);
     return false;
   }).catch(() => {
@@ -820,9 +822,26 @@ export function getFollowers(actor, cursor, signal, limit = 30) {
 }
 
 /** People you follow who also follow this account. One page, most useful names first on the profile. */
-export function getKnownFollowers(actor, cursor, signal) {
+export async function getKnownFollowers(actor, cursor, signal) {
+  const params = { actor, limit: 50, cursor };
+  const password = getPassword();
+  if (password?.accessJwt) {
+    const ready = await ensurePasswordSession();
+    const token = ready ? getPassword()?.accessJwt : '';
+    if (token) {
+      try {
+        const res = await fetch(`${PUBLIC}${xrpcPath('app.bsky.graph.getKnownFollowers', params)}`, {
+          headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+          signal,
+        });
+        if (res.ok) return readXrpcResponse(res);
+      } catch (error) {
+        if (error?.name === 'AbortError') throw error;
+      }
+    }
+  }
   return xrpc('app.bsky.graph.getKnownFollowers', {
-    params: { actor, limit: 50, cursor },
+    params,
     signal,
     auth: 'required',
   });

@@ -1530,9 +1530,10 @@ function gameCard(game) {
 }
 
 export function gamesPageHtml() {
-  const cards = GAMES.filter((game) => game.id !== 'five').map(gameCard).join('');
+  const lead = GAMES.filter((game) => game.id === 'four').map(gameCard).join('');
+  const cards = GAMES.filter((game) => game.id !== 'four' && game.id !== 'five').map(gameCard).join('');
   const strategy = GAMES.filter((game) => game.id === 'five').map(gameCard).join('');
-  return `<div class="games-page"><div id="game-invites"></div><header class="games-lead"><h2>Games</h2><p>A marble board. Play a simple AI, or push an invite to someone who is available in your chats or calls.</p></header><div class="game-grid">${cards}${arcadeCardsHtml()}${strategy}</div>${arcadeJoinHtml()}</div>`;
+  return `<div class="games-page"><div id="game-invites"></div><header class="games-lead"><h2>Games</h2><p>A marble board. Play a simple AI, or push an invite to someone who is available in your chats or calls.</p></header><div class="game-grid">${lead}${cards}${arcadeCardsHtml()}${strategy}</div>${arcadeJoinHtml()}</div>`;
 }
 
 export function promoHtml(moves) {
