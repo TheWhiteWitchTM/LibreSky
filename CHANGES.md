@@ -4,6 +4,13 @@ This is the record of the release candidate you can [open today](https://libresk
 
 Dates follow the days the work landed in the repository. The next pass is due after a random gap of three to five days. This file is the record. The app is the source of truth. A longer tour lives in the [README](README.md).
 
+## 22 December 2026
+
+- A like, repost, or bookmark from Notifications stays on the post. Refreshing that list keeps the heart, the repost, and the bookmark.
+- Another person's profile shows Followed by, the people you follow who also follow them. Better-known names come first. The same line is on the hover card. Your own profile leaves it off.
+- The app tells the server it is open about every half minute, and it says when the window closes. A pulse for someone already in the list does not ask Bluesky again, and a fresh pulse does not rewrite the list. A closed window is offline even when the last seen time is recent. A call room hears a pull as a heartbeat, and a peer who has been quiet for three minutes is gone.
+- Games adds Connect Four. Drop a disc. Four in a line wins. Play the computer, or one other person.
+
 ## 8 December 2026
 
 - A sign-in that expired, or was deleted by another tab, opens the sign-in sheet again. The account stays in the list. Sign in to bring it back. Another saved account keeps the app open behind that sheet.

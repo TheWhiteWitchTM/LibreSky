@@ -202,8 +202,40 @@ test('five in a row starts in the middle and ends on a line', () => {
   assert.equal(legalMoves(state).length, 0);
 });
 
+test('connect four drops, blocks a full column, and wins on a line', () => {
+  const start = startGame('four');
+  assert.equal(start.turn, 'b');
+  assert.equal(legalMoves(start).length, 7);
+  assert.ok(legalMoves(start).includes('d'));
+  const one = applyMove(start, 'd');
+  assert.equal(one.board[38], 'b');
+  const stacked = applyMove(one, 'd');
+  assert.equal(stacked.board[38], 'b');
+  assert.equal(stacked.board[31], 'w');
+  let across = start;
+  ['a', 'a', 'b', 'b', 'c', 'c', 'd'].forEach((move) => {
+    across = applyMove(across, move);
+    assert.ok(across, move);
+  });
+  assert.equal(resultOf(across).winner, 'b');
+  assert.equal(resultOf(across).reason, 'four');
+  let columns = start;
+  ['a', 'a', 'b', 'b', 'a', 'a', 'b', 'b', 'a', 'a', 'b', 'b'].forEach((move) => {
+    const next = applyMove(columns, move);
+    assert.ok(next, move);
+    assert.equal(resultOf(next).over, false, move);
+    columns = next;
+  });
+  assert.equal(legalMoves(columns).includes('a'), false);
+  assert.equal(legalMoves(columns).includes('b'), false);
+  assert.ok(legalMoves(columns).includes('c'));
+  const html = boardHtml(start, { interactive: true, targets: [38] });
+  assert.match(html, /marble-grid four/);
+  assert.equal(html.split('data-sq="38"').length - 1, 6);
+});
+
 test('each simple AI returns a legal move', () => {
-  ['chess', 'checkers', 'reversi', 'fox', 'break', 'five'].forEach((id) => {
+  ['chess', 'checkers', 'reversi', 'fox', 'break', 'five', 'four'].forEach((id) => {
     const state = startGame(id);
     const move = chooseMove(state);
     assert.ok(legalMoves(state).includes(move), `${id} ai played ${move}`);
@@ -229,7 +261,7 @@ test('a pushed invite replays for the other player', () => {
 
 test('the games page shows a sample board for every game', () => {
   const html = gamesPageHtml();
-  ['Chess', 'Checkers', 'Reversi', 'Fox and hounds', 'Breakthrough', 'Five in a row', 'Table soccer'].forEach((name) => {
+  ['Chess', 'Checkers', 'Reversi', 'Fox and hounds', 'Breakthrough', 'Connect Four', 'Five in a row', 'Table soccer'].forEach((name) => {
     assert.ok(html.includes(name));
   });
   assert.ok(html.includes('Play AI'));
@@ -241,7 +273,7 @@ test('the games page shows a sample board for every game', () => {
   assert.ok(chess.includes('fill="#000000"'));
   assert.ok(chess.includes('stroke="#ffffff"'));
   assert.ok(chess.includes('width="64" height="64"'));
-  ['chess', 'checkers', 'reversi', 'fox', 'break', 'five'].forEach((id) => {
+  ['chess', 'checkers', 'reversi', 'fox', 'break', 'five', 'four'].forEach((id) => {
     const sample = sampleState(id);
     assert.ok(sample.moves.length > 0, `${id} sample did not play`);
     assert.ok(boardHtml(sample, { quiet: true }).includes('marble-frame'));

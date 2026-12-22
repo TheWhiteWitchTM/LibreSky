@@ -29,10 +29,42 @@ import {
 } from './util.js';
 
 const bag = new Map();
+const viewerEdits = new Map();
 const WARN = new Set(['porn', 'sexual', 'nudity', 'graphic-media', 'gore', 'corpse']);
 
 export function resetPosts() {
   bag.clear();
+}
+
+/** Drop likes from the account that just signed out. A feed refresh does not call this. */
+export function resetViewer() {
+  viewerEdits.clear();
+}
+
+/** A like, repost, or bookmark this session already sent. A later redraw keeps it. */
+export function rememberViewer(uri, patch) {
+  const id = String(uri || '');
+  if (!id || !patch) return null;
+  const next = { ...(viewerEdits.get(id) || {}), ...patch };
+  viewerEdits.set(id, next);
+  return next;
+}
+
+function withViewer(post) {
+  if (!post?.uri) return post;
+  const edit = viewerEdits.get(post.uri);
+  if (!edit) return post;
+  const viewer = { ...(post.viewer || {}) };
+  if ('like' in edit) viewer.like = edit.like || '';
+  if ('repost' in edit) viewer.repost = edit.repost || '';
+  if ('bookmarked' in edit) {
+    viewer.bookmarked = Boolean(edit.bookmarked);
+    if (!edit.bookmarked) viewer.bookmark = '';
+  }
+  const next = { ...post, viewer };
+  if ('likeCount' in edit) next.likeCount = edit.likeCount;
+  if ('repostCount' in edit) next.repostCount = edit.repostCount;
+  return next;
 }
 
 export function drainPosts() {
@@ -258,19 +290,21 @@ function action(name, label, on, count, listAct, countLabel) {
 }
 
 function engageHtml(post) {
-  if (!post?.uri || !post?.cid) return '';
-  const number = counts(post);
-  const liked = Boolean(post.viewer?.like);
-  const reposted = Boolean(post.viewer?.repost);
-  const saved = Boolean(post.viewer?.bookmarked || post.viewer?.bookmark);
+  const viewed = withViewer(post);
+  if (!viewed?.uri || !viewed?.cid) return '';
+  const number = counts(viewed);
+  const liked = Boolean(viewed.viewer?.like);
+  const reposted = Boolean(viewed.viewer?.repost);
+  const saved = Boolean(viewed.viewer?.bookmarked || viewed.viewer?.bookmark);
   return `<div class="actions embed-actions">${action('reply', 'Reply', false, number.reply)}${action('repost', 'Repost', reposted, number.repost, 'reposts', 'Reposts and quotes')}${action('like', 'Like', liked, number.like, 'likes')}${action('bookmark', 'Bookmark', saved, 0)}</div>`;
 }
 
 function embedAttrs(post) {
-  if (!post?.uri) return '';
-  const number = counts(post);
-  const saved = Boolean(post.viewer?.bookmarked || post.viewer?.bookmark);
-  return ` data-uri="${attr(post.uri)}" data-cid="${attr(post.cid || '')}" data-like="${attr(post.viewer?.like || '')}" data-repost="${attr(post.viewer?.repost || '')}" data-like-count="${number.like}" data-repost-count="${number.repost}" data-reply-count="${number.reply}" data-bookmarked="${saved ? '1' : '0'}"`;
+  const viewed = withViewer(post);
+  if (!viewed?.uri) return '';
+  const number = counts(viewed);
+  const saved = Boolean(viewed.viewer?.bookmarked || viewed.viewer?.bookmark);
+  return ` data-uri="${attr(viewed.uri)}" data-cid="${attr(viewed.cid || '')}" data-like="${attr(viewed.viewer?.like || '')}" data-repost="${attr(viewed.viewer?.repost || '')}" data-like-count="${number.like}" data-repost-count="${number.repost}" data-reply-count="${number.reply}" data-bookmarked="${saved ? '1' : '0'}"`;
 }
 
 function gallery(images) {
@@ -643,9 +677,11 @@ function parentContext(item, level) {
 }
 
 export function postHtml(item, options = {}) {
-  const post = item?.post || item;
+  const raw = item?.post || item;
+  const post = withViewer(raw);
   if (!post?.uri) return '';
-  bag.set(post.uri, item?.post ? item : { post });
+  const stored = item?.post ? { ...item, post } : { post };
+  bag.set(post.uri, stored);
   if (item?.muted && !options.force) {
     return `<article class="post muted-row" data-uri="${attr(post.uri)}"><p>Hidden by a muted word. <button type="button" data-act="show-muted">Show</button></p></article>`;
   }
@@ -825,6 +861,44 @@ function socialToolbarHtml(links) {
   return `<nav class="social-toolbar" aria-label="Social links">${buttons}</nav>`;
 }
 
+function knownRank(actor) {
+  const verified = actor?.verification?.verifiedStatus === 'valid' || actor?.verification?.trustedVerifierStatus === 'valid';
+  return (verified ? 1_000_000_000 : 0) + (Number(actor?.followersCount) || 0);
+}
+
+/** People you follow who follow this account, most prominent first. */
+export function prominentFollowers(followers, limit = 3) {
+  return [...(followers || [])]
+    .filter((actor) => actor && (actor.did || actor.handle))
+    .sort((a, b) => knownRank(b) - knownRank(a) || String(a.displayName || a.handle || '').localeCompare(String(b.displayName || b.handle || '')))
+    .slice(0, Math.max(0, limit));
+}
+
+export function followedByText(people, count) {
+  const shown = (people || []).filter((actor) => actor && (actor.did || actor.handle)).slice(0, 2);
+  const total = Math.max(Number(count) || 0, (people || []).length, shown.length);
+  if (!shown.length || total < 1) return '';
+  const name = (actor) => actor.displayName || actor.handle || 'Someone';
+  const extra = total - shown.length;
+  if (shown.length === 1 && extra <= 0) return `Followed by ${name(shown[0])}`;
+  if (shown.length === 1) return `Followed by ${name(shown[0])} and ${extra} ${extra === 1 ? 'other' : 'others'} you follow`;
+  if (extra <= 0) return `Followed by ${name(shown[0])} and ${name(shown[1])}`;
+  return `Followed by ${name(shown[0])}, ${name(shown[1])}, and ${extra} ${extra === 1 ? 'other' : 'others'} you follow`;
+}
+
+export function followedByHtml(profile) {
+  const known = profile?.viewer?.knownFollowers;
+  const people = prominentFollowers(Array.isArray(known?.followers) ? known.followers : [], 5);
+  const count = Math.max(Number(known?.count) || 0, people.length);
+  const text = followedByText(people, count);
+  if (!text) return '';
+  const faces = people.slice(0, 3).map((actor) => avatar(actor.avatar, actor.displayName || actor.handle, 'sm')).join('');
+  const who = profile?.handle || profile?.did || '';
+  const inner = `<span class="followed-faces">${faces}</span><span>${escapeHtml(text)}</span>`;
+  if (!who) return `<p class="followed-by">${inner}</p>`;
+  return `<a class="followed-by" href="#/profile/${encodeURIComponent(who)}/followers">${inner}</a>`;
+}
+
 // The banner preset crops every picture to 3:1. feed_thumbnail keeps the picture's own shape and is the largest of those presets.
 export function profileBannerSrc(url) {
   const safe = safeUrl(url || '');
@@ -851,6 +925,7 @@ export function profileHtml(profile, options = {}) {
     ${profile.description ? `<p class="bio">${richText(profile.description, profile.descriptionFacets)}</p>` : ''}
     ${socialToolbarHtml(options.links)}
     ${joinedLine(profile.createdAt)}
+    ${options.self && profile.did === options.self ? '' : followedByHtml(profile)}
     <p class="counts"><a href="#/profile/${encodeURIComponent(profile.handle)}/following"><strong>${fullCount(profile.followsCount)}</strong> following</a><a href="#/profile/${encodeURIComponent(profile.handle)}/followers"><strong>${fullCount(profile.followersCount)}</strong> followers</a><span><strong>${fullCount(profile.postsCount)}</strong> posts</span></p>
   </header>`;
 }
@@ -1177,26 +1252,29 @@ function noteTarget(note, subjects) {
 }
 
 function storeNotePost(post) {
-  if (!post?.uri) return;
-  const record = post.record || post.value || {};
-  bag.set(post.uri, { post: { ...post, record } });
+  const viewed = withViewer(post);
+  if (!viewed?.uri) return;
+  const record = viewed.record || viewed.value || {};
+  bag.set(viewed.uri, { post: { ...viewed, record } });
 }
 
 function noteData(post) {
-  if (!post?.uri) return '';
-  const number = counts(post);
-  const saved = Boolean(post.viewer?.bookmarked || post.viewer?.bookmark);
-  return ` data-uri="${attr(post.uri)}" data-cid="${attr(post.cid || '')}" data-like="${attr(post.viewer?.like || '')}" data-repost="${attr(post.viewer?.repost || '')}" data-like-count="${number.like}" data-repost-count="${number.repost}" data-bookmarked="${saved ? '1' : '0'}"`;
+  const viewed = withViewer(post);
+  if (!viewed?.uri) return '';
+  const number = counts(viewed);
+  const saved = Boolean(viewed.viewer?.bookmarked || viewed.viewer?.bookmark);
+  return ` data-uri="${attr(viewed.uri)}" data-cid="${attr(viewed.cid || '')}" data-like="${attr(viewed.viewer?.like || '')}" data-repost="${attr(viewed.viewer?.repost || '')}" data-like-count="${number.like}" data-repost-count="${number.repost}" data-bookmarked="${saved ? '1' : '0'}"`;
 }
 
 const QUIET_NOTE = new Set(['like', 'repost', 'like-via-repost', 'repost-via-repost']);
 
 function noteActions(post, reason) {
-  if (!post?.uri || QUIET_NOTE.has(reason)) return '';
-  const number = counts(post);
-  const liked = Boolean(post.viewer?.like);
-  const reposted = Boolean(post.viewer?.repost);
-  const saved = Boolean(post.viewer?.bookmarked || post.viewer?.bookmark);
+  const viewed = withViewer(post);
+  if (!viewed?.uri || QUIET_NOTE.has(reason)) return '';
+  const number = counts(viewed);
+  const liked = Boolean(viewed.viewer?.like);
+  const reposted = Boolean(viewed.viewer?.repost);
+  const saved = Boolean(viewed.viewer?.bookmarked || viewed.viewer?.bookmark);
   return `<div class="actions">${action('reply', 'Reply', false, number.reply)}${action('repost', 'Repost', reposted, number.repost, 'reposts', 'Reposts and quotes')}${action('like', 'Like', liked, number.like, 'likes')}${action('bookmark', 'Bookmark', saved, 0)}</div>`;
 }
 
@@ -1303,7 +1381,7 @@ function messagePreview(message) {
   if (type.endsWith('systemMessageView')) return systemMessageLine(message.data, () => '') || 'Group update';
   const gameLine = parseGameMessage(message.text);
   if (gameLine) {
-    const names = { chess: 'Chess', checkers: 'Checkers', reversi: 'Reversi', fox: 'Fox and hounds', break: 'Breakthrough', five: 'Five in a row' };
+    const names = { chess: 'Chess', checkers: 'Checkers', reversi: 'Reversi', fox: 'Fox and hounds', break: 'Breakthrough', five: 'Five in a row', four: 'Connect Four' };
     const name = names[gameLine.game] || 'Game';
     if (gameLine.kind === 'invite') return `${name} invite`;
     return name;
@@ -1510,7 +1588,8 @@ export function hoverCardHtml(profile, self = '') {
     : '';
   const bio = profile?.description ? `<p class="bio">${richText(profile.description, profile.descriptionFacets)}</p>` : '';
   const line = profile?.did ? presenceLine(profile.did) : '';
-  return `<div class="hover-banner">${banner ? `<img src="${attr(banner)}" alt="" onerror="this.remove()">` : ''}</div><div class="hover-body"><div class="hover-top">${avatar(profile?.avatar, name, 'xl')}${follow}</div><a class="hover-name" href="${profileHash(profile)}"><strong>${nameMark(name, profile || {})}</strong></a><div class="handle-row"><div class="handle">@${escapeHtml(profile?.handle || '')}</div>${line}</div>${bio}<p class="counts"><span><strong>${fullCount(profile?.followsCount)}</strong> following</span><span><strong>${fullCount(profile?.followersCount)}</strong> followers</span></p></div>`;
+  const known = mine ? '' : followedByHtml(profile);
+  return `<div class="hover-banner">${banner ? `<img src="${attr(banner)}" alt="" onerror="this.remove()">` : ''}</div><div class="hover-body"><div class="hover-top">${avatar(profile?.avatar, name, 'xl')}${follow}</div><a class="hover-name" href="${profileHash(profile)}"><strong>${nameMark(name, profile || {})}</strong></a><div class="handle-row"><div class="handle">@${escapeHtml(profile?.handle || '')}</div>${line}</div>${bio}${known}<p class="counts"><span><strong>${fullCount(profile?.followsCount)}</strong> following</span><span><strong>${fullCount(profile?.followersCount)}</strong> followers</span></p></div>`;
 }
 
 export function packHtml(pack) {

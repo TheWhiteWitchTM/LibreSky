@@ -3,7 +3,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AI_PROVIDERS, activeAi, adoptLocalFromCloud, aiFromPreference, aiPreference, aiReady, aiSource, chatExtras, claimLegacyAi, clearAi, clearLocalAi, cloudProviders, draftRewriteMessages, fallbackAi, fitDraft, listRemoteAi, loadAi, loadLocalAi, localModelNames, localProbes, localRuntimeName, prepareAi, removeRemoteAi, replyText, resolveAi, responsesBody, rewriteLocalUrl, saveAi, saveLocalAi, setActiveRemote, setAiSource } from '../js/ai.js';
-import { actorHtml, assistantHtml, callBannerHtml, callConvoHtml, callRequestHtml, callStartHtml, callToolsHtml, chatHeaderHtml, collectionCardHtml, convoHtml, feedHtml, hoverCardHtml, joinRequestHtml, linkPreviewHtml, messageHtml, notificationSubjects, notificationsHtml, packHtml, postHtml, profileHtml, articleCardHtml, articlePageHtml, presenceHtml, requestEntryHtml, requestPeople, resetPosts, setCerts, shareBannerHtml, shareFileHtml, speechText, trendsHtml, verifyFace } from '../js/render.js';
+import { actorHtml, assistantHtml, callBannerHtml, callConvoHtml, callRequestHtml, callStartHtml, callToolsHtml, chatHeaderHtml, collectionCardHtml, convoHtml, feedHtml, followedByHtml, followedByText, hoverCardHtml, joinRequestHtml, linkPreviewHtml, messageHtml, notificationSubjects, notificationsHtml, packHtml, postHtml, profileHtml, prominentFollowers, articleCardHtml, articlePageHtml, presenceHtml, rememberViewer, requestEntryHtml, requestPeople, resetPosts, resetViewer, setCerts, shareBannerHtml, shareFileHtml, speechText, trendsHtml, verifyFace } from '../js/render.js';
 import { applySavedFeeds, censusCall, facetsFor, inspectLink, savedFeedItems } from '../js/api.js';
 import { accountGone, aiTag, applySettledConvos, applyShortLinks, assembleCallSdp, assembleShareSdp, bskyPostParts, caretToken, caretWord, convoUnread, firstUrl, followCleanupMatch, followSpam, forceStyles, graphemeLength, messagesForConvo, normalizeConvoItem, normalizeSentMessage, omitTrailingPostLink, ownUnread, pageCard as pageSummary, parseCallMessage, parseShareMessage, partitionConvos, replyTargets, richText, shouldFollowBack, styleFlags, tagFromQuery, toShortUrl, toggleStyle, trailingUrl, trimLink, withoutTrailingUrl, xStatusParts } from '../js/util.js';
 import { icon } from '../js/icons.js';
@@ -25,8 +25,8 @@ assert.doesNotMatch(shellCss, /#login\s*\{[^}]*display:\s*flex/);
 assert.doesNotMatch(shellCss, /\.card img\s*\{[^}]*max-height:\s*180px/);
 assert.match(shellCss, /\.card img\s*\{[^}]*height:\s*auto/);
 assert.match(shellHtml, /<dialog id="login" hidden>/);
-assert.match(shellHtml, /app\.css\?v=20261208c/);
-assert.match(shellHtml, /app\.js\?v=20261209a/);
+assert.match(shellHtml, /app\.css\?v=20261222a/);
+assert.match(shellHtml, /app\.js\?v=20261222a/);
 assert.match(shellHtml, /id="fail-signin"/);
 assert.equal(sessionLost('The session was deleted by another process'), true);
 assert.equal(sessionLost('The session was revoked'), true);
@@ -47,6 +47,7 @@ assert.equal(census.did, 'did:plc:aaaaaaaaaaaaaaaaaaaaaa');
 assert.equal(census.handle, 'Ada.bsky.social');
 assert.equal(censusCall(census.did, census.handle, census.at, censusNow + 10_000), null);
 assert.equal(censusCall(census.did, census.handle, census.at, censusNow + 15_000).at, censusNow + 15_000);
+assert.equal(censusCall(census.did, census.handle, census.at, censusNow + 10_000, true).at, censusNow + 10_000);
 assert.equal(censusCall('', 'ada.bsky.social', 0, censusNow), null);
 
 const text = 'Hello @jay.bsky.team';
@@ -287,6 +288,20 @@ assert.match(spoken, /note-kicker">Related post/);
 assert.match(spoken, /data-href="#\/profile\/d\.bsky\.social\/post\/reply"/);
 assert.match(spoken, /data-act="like"/);
 assert.match(spoken, /data-act="repost"/);
+rememberViewer('at://did:d/app.bsky.feed.post/reply', { like: 'at://did:me/app.bsky.feed.like/9', likeCount: 2 });
+const keptLike = notificationsHtml([{
+  reason: 'reply',
+  uri: 'at://did:d/app.bsky.feed.post/reply',
+  cid: 'cid',
+  author: { did: 'did:d', handle: 'd.bsky.social', displayName: 'Dee' },
+  reasonSubject: 'at://did:x/app.bsky.feed.post/1',
+  record: { text: 'I agree with this' },
+  indexedAt: '2026-10-20T00:03:00.000Z',
+}], new Map());
+assert.match(keptLike, /data-like="at:\/\/did:me\/app\.bsky\.feed\.like\/9"/);
+assert.match(keptLike, /data-like-count="2"/);
+assert.match(keptLike, /class="action like on"/);
+resetViewer();
 const subscribed = notificationsHtml([{
   reason: 'subscribed-post',
   uri: 'at://did:d/app.bsky.feed.post/new',
@@ -500,7 +515,7 @@ const shared = messageHtml({
   },
 }, 'did:me');
 assert.match(shared, /a shared post/);
-assert.match(shared, /class="quote"/);
+assert.match(shared, /class="quote embed-post"/);
 assert.match(shared, /data-href=/);
 assert.match(shared, /data-act="account-card"/);
 assert.doesNotMatch(shared, /<a class="quote"/);
@@ -690,6 +705,27 @@ const shaped = profileHtml({
 });
 assert.match(shaped, /src="https:\/\/cdn.bsky.app\/img\/feed_thumbnail\/plain\/did:plc:me\/abc@jpeg"/);
 assert.doesNotMatch(headed, /social-toolbar/);
+const knownPeople = [
+  { handle: 'small.bsky.social', displayName: 'Small', did: 'did:small', followersCount: 2 },
+  { handle: 'big.bsky.social', displayName: 'Big', did: 'did:big', followersCount: 40, verification: { verifiedStatus: 'valid' } },
+  { handle: 'mid.bsky.social', displayName: 'Mid', did: 'did:mid', followersCount: 9000 },
+];
+assert.equal(prominentFollowers(knownPeople, 3)[0].handle, 'big.bsky.social');
+assert.match(followedByText(prominentFollowers(knownPeople, 5), 4), /Followed by Big, Mid, and 2 others you follow/);
+const followedProfile = {
+  handle: 'ada.bsky.social',
+  displayName: 'Ada',
+  did: 'did:plc:ada',
+  followersCount: 10,
+  followsCount: 2,
+  postsCount: 3,
+  viewer: { knownFollowers: { count: 4, followers: knownPeople } },
+};
+assert.match(profileHtml(followedProfile, { self: 'did:plc:me' }), /Followed by Big/);
+assert.match(followedByHtml(followedProfile), /class="followed-by"/);
+assert.doesNotMatch(profileHtml(followedProfile, { self: 'did:plc:ada' }), /Followed by/);
+assert.match(hoverCardHtml(followedProfile, 'did:me'), /Followed by Big/);
+assert.doesNotMatch(hoverCardHtml(followedProfile, 'did:plc:ada'), /Followed by/);
 const linked = profileHtml({
   handle: 'me.bsky.social',
   displayName: 'Me',

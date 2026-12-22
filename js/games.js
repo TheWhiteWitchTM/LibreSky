@@ -47,6 +47,7 @@ const SAMPLES = {
   fox: ['b8-a7', 'e1-d2', 'd8-c7', 'd2-e3'],
   break: ['e2e3', 'd7d6', 'e3e4', 'd6d5'],
   five: ['d4', 'e4', 'd5', 'e5', 'd6'],
+  four: ['d', 'd', 'c', 'e', 'b'],
 };
 const REASON = {
   checkmate: 'Checkmate',
@@ -61,6 +62,7 @@ const REASON = {
   escape: 'The fox got through',
   full: 'The board is full',
   five: 'Five in a row',
+  four: 'Four in a row',
 };
 
 export const GAMES = [
@@ -69,6 +71,7 @@ export const GAMES = [
   { id: 'reversi', name: 'Reversi', blurb: 'Flip a line of discs. Black starts. The higher count wins.', sides: [['b', 'Black'], ['w', 'White']] },
   { id: 'fox', name: 'Fox and hounds', blurb: 'Four hounds trap the fox. The fox wins by reaching the far rank.', sides: [['h', 'Hounds'], ['f', 'Fox']] },
   { id: 'break', name: 'Breakthrough', blurb: 'Race a pawn to the far rank. Capture on the diagonal.', sides: [['w', 'White'], ['b', 'Black']] },
+  { id: 'four', name: 'Connect Four', blurb: 'Drop a disc. Four in a line wins. Black starts.', sides: [['b', 'Black'], ['w', 'White']] },
   { id: 'five', name: 'Five in a row', blurb: 'Place a stone. Five in a line wins. Black starts.', sides: [['b', 'Black'], ['w', 'White']] },
 ];
 
@@ -82,6 +85,7 @@ export function opposite(game, side) {
 }
 
 export function flipped(game, you) {
+  if (game === 'four') return false;
   const bottom = { chess: 'w', checkers: 'w', reversi: 'b', fox: 'f', break: 'w', five: 'b' }[game] || 'w';
   return you !== bottom;
 }
@@ -109,7 +113,7 @@ export function nameSq(name) {
 function lightPiece(game, piece) {
   if (!piece) return false;
   if (game === 'checkers') return piece === 'w' || piece === 'W';
-  if (game === 'reversi' || game === 'five') return piece === 'w';
+  if (game === 'reversi' || game === 'five' || game === 'four') return piece === 'w';
   if (game === 'fox') return piece === 'f';
   return piece === piece.toUpperCase();
 }
@@ -181,6 +185,7 @@ export function startGame(id) {
     return baseState('fox', board, 'h');
   }
   if (id === 'five') return baseState('five', board, 'b');
+  if (id === 'four') return baseState('four', board, 'b');
   for (let file = 0; file < 8; file += 1) {
     board[at(file, 6)] = 'P';
     board[at(file, 7)] = 'P';
@@ -791,6 +796,119 @@ function fiveEdges(state) {
   });
 }
 
+const FOUR_COLS = 7;
+const FOUR_ROWS = 6;
+
+function fourAt(col, row) {
+  return row * FOUR_COLS + col;
+}
+
+function fourLanding(board, col) {
+  if (col < 0 || col >= FOUR_COLS) return -1;
+  for (let row = FOUR_ROWS - 1; row >= 0; row -= 1) {
+    const index = fourAt(col, row);
+    if (!board[index]) return index;
+  }
+  return -1;
+}
+
+function fourRun(board, piece) {
+  const dirs = [[1, 0], [0, 1], [1, 1], [1, -1]];
+  for (let row = 0; row < FOUR_ROWS; row += 1) {
+    for (let col = 0; col < FOUR_COLS; col += 1) {
+      if (board[fourAt(col, row)] !== piece) continue;
+      for (let dir = 0; dir < dirs.length; dir += 1) {
+        const dc = dirs[dir][0];
+        const dr = dirs[dir][1];
+        let count = 1;
+        for (let step = 1; step < 4; step += 1) {
+          const nextCol = col + dc * step;
+          const nextRow = row + dr * step;
+          if (nextCol < 0 || nextCol >= FOUR_COLS || nextRow < 0 || nextRow >= FOUR_ROWS) break;
+          if (board[fourAt(nextCol, nextRow)] !== piece) break;
+          count += 1;
+        }
+        if (count >= 4) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function fourWindow(mine, other) {
+  if (mine && other) return 0;
+  if (mine === 4) return 100000;
+  if (mine === 3) return 50;
+  if (mine === 2) return 10;
+  if (mine === 1) return 1;
+  if (other === 3) return -40;
+  if (other === 2) return -8;
+  return 0;
+}
+
+function fourScore(board, piece) {
+  const other = piece === 'b' ? 'w' : 'b';
+  let score = 0;
+  const addLine = (cells) => {
+    let mine = 0;
+    let opp = 0;
+    cells.forEach((index) => {
+      const cell = board[index];
+      if (cell === piece) mine += 1;
+      else if (cell === other) opp += 1;
+    });
+    score += fourWindow(mine, opp);
+  };
+  for (let row = 0; row < FOUR_ROWS; row += 1) {
+    for (let col = 0; col <= FOUR_COLS - 4; col += 1) addLine([0, 1, 2, 3].map((step) => fourAt(col + step, row)));
+  }
+  for (let col = 0; col < FOUR_COLS; col += 1) {
+    for (let row = 0; row <= FOUR_ROWS - 4; row += 1) addLine([0, 1, 2, 3].map((step) => fourAt(col, row + step)));
+  }
+  for (let row = 0; row <= FOUR_ROWS - 4; row += 1) {
+    for (let col = 0; col <= FOUR_COLS - 4; col += 1) addLine([0, 1, 2, 3].map((step) => fourAt(col + step, row + step)));
+  }
+  for (let row = 3; row < FOUR_ROWS; row += 1) {
+    for (let col = 0; col <= FOUR_COLS - 4; col += 1) addLine([0, 1, 2, 3].map((step) => fourAt(col + step, row - step)));
+  }
+  for (let row = 0; row < FOUR_ROWS; row += 1) {
+    if (board[fourAt(3, row)] === piece) score += 6;
+  }
+  return score;
+}
+
+function fourEdges(state) {
+  const mine = state.turn === 'w' ? 'w' : 'b';
+  const opp = mine === 'b' ? 'w' : 'b';
+  const edges = [];
+  for (let col = 0; col < FOUR_COLS; col += 1) {
+    const index = fourLanding(state.board, col);
+    if (index < 0) continue;
+    const board = state.board.slice();
+    board[index] = mine;
+    const move = FILES[col];
+    const child = {
+      ...state,
+      board,
+      turn: opp,
+      moves: state.moves.concat(move),
+      sans: state.sans.concat(move),
+      marks: [index],
+      note: '',
+    };
+    let rank = fourScore(board, mine) - fourScore(board, opp);
+    if (fourRun(board, mine)) rank += 10000;
+    else {
+      const block = state.board.slice();
+      block[index] = opp;
+      if (fourRun(block, opp)) rank += 4000;
+    }
+    rank += (3 - Math.abs(col - 3)) * 3;
+    edges.push({ move, path: [index], child, rank });
+  }
+  return edges;
+}
+
 function edgesFor(state) {
   if (!state) return [];
   if (state.id === 'chess') return chessEdges(state);
@@ -798,6 +916,7 @@ function edgesFor(state) {
   if (state.id === 'reversi') return reversiEdges(state);
   if (state.id === 'fox') return foxEdges(state);
   if (state.id === 'five') return fiveEdges(state);
+  if (state.id === 'four') return fourEdges(state);
   if (state.id === 'break') return breakEdges(state);
   return [];
 }
@@ -881,6 +1000,16 @@ export function resultOf(state) {
     if (state.board.every(Boolean)) return { over: true, draw: true, reason: 'full' };
     return { over: false };
   }
+  if (state.id === 'four') {
+    if (fourRun(state.board, 'b')) return { over: true, winner: 'b', reason: 'four' };
+    if (fourRun(state.board, 'w')) return { over: true, winner: 'w', reason: 'four' };
+    let filled = 0;
+    for (let index = 0; index < FOUR_COLS * FOUR_ROWS; index += 1) {
+      if (state.board[index]) filled += 1;
+    }
+    if (filled >= FOUR_COLS * FOUR_ROWS) return { over: true, draw: true, reason: 'full' };
+    return { over: false };
+  }
   if (state.board.some((piece, index) => piece === 'P' && rankTop(index) === 0)) return { over: true, winner: 'w', reason: 'goal' };
   if (state.board.some((piece, index) => piece === 'p' && rankTop(index) === 7)) return { over: true, winner: 'b', reason: 'goal' };
   if (breakEdges(state).length) return { over: false };
@@ -953,6 +1082,10 @@ function evaluate(state) {
     const score = fiveValue(state.board, 'b') - fiveValue(state.board, 'w');
     return state.turn === 'b' ? score : -score;
   }
+  if (state.id === 'four') {
+    const score = fourScore(state.board, 'b') - fourScore(state.board, 'w');
+    return state.turn === 'b' ? score : -score;
+  }
   if (state.id === 'fox') {
     const fox = state.board.indexOf('f');
     if (fox < 0) return state.turn === 'h' ? 800 : -800;
@@ -1021,8 +1154,8 @@ export function chooseMove(state) {
     const picks = (book || []).filter((move) => edges.some((edge) => edge.move === move));
     if (picks.length) return picks[Math.floor(Math.random() * picks.length)];
   }
-  const caps = { chess: 3, checkers: 6, reversi: 4, fox: 8, break: 4, five: 2 };
-  const budgetCap = state.id === 'chess' ? 25000 : 60000;
+  const caps = { chess: 3, checkers: 6, reversi: 4, fox: 8, break: 4, five: 2, four: 5 };
+  const budgetCap = state.id === 'chess' ? 25000 : state.id === 'four' ? 30000 : 60000;
   const deadline = clock() + (state.id === 'chess' ? 380 : 260);
   let best = edges[0].move;
   const max = caps[state.id] || 3;
@@ -1199,7 +1332,7 @@ export function pickSquare(state, selected, prefix, index) {
 function pieceShape(game, piece) {
   if (game === 'chess') return piece.toLowerCase();
   if (game === 'checkers') return piece === 'W' || piece === 'B' ? 'kingman' : 'man';
-  if (game === 'reversi' || game === 'five') return 'disc';
+  if (game === 'reversi' || game === 'five' || game === 'four') return 'disc';
   if (game === 'fox') return piece === 'f' ? 'fox' : 'hound';
   return 'p';
 }
@@ -1211,6 +1344,7 @@ function pieceLabel(game, piece) {
     return `${tone} ${name}`;
   }
   if (game === 'checkers') return `${tone} ${piece === 'W' || piece === 'B' ? 'king' : 'man'}`;
+  if (game === 'four') return `${tone} disc`;
   if (game === 'reversi' || game === 'five') return `${tone} stone`;
   if (game === 'fox') return piece === 'f' ? 'fox' : 'hound';
   return `${tone} pawn`;
@@ -1263,7 +1397,44 @@ function pieceSvg(shape, light) {
   return `<svg viewBox="0 0 64 64" width="64" height="64" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${border}${solid}${marks}</svg>`;
 }
 
+function fourBoardHtml(state, opts = {}) {
+  const interactive = Boolean(opts.interactive);
+  const targets = new Set(opts.targets || []);
+  const marks = new Set(state?.marks || []);
+  const selected = opts.selected ?? -1;
+  const landings = new Map();
+  targets.forEach((index) => {
+    if (index < 0) return;
+    landings.set(index % FOUR_COLS, index);
+  });
+  const squares = [];
+  for (let row = 0; row < FOUR_ROWS; row += 1) {
+    for (let col = 0; col < FOUR_COLS; col += 1) {
+      const index = fourAt(col, row);
+      const light = (col + row) % 2 === 0;
+      const piece = state.board[index];
+      const landing = landings.get(col);
+      const inColumn = landing != null && !piece;
+      const classes = ['sq', light ? 'light' : 'dark'];
+      if (marks.has(index)) classes.push('mark');
+      if (selected === index) classes.push('selected');
+      if (inColumn) classes.push('target');
+      const file = FILES[col];
+      const label = `${file}${piece ? `, ${pieceLabel('four', piece)}` : ''}`;
+      const coords = row === FOUR_ROWS - 1 ? `<span class="coord file">${file}</span>` : '';
+      const dot = landing === index ? '<i class="dot"></i>' : '';
+      const body = `${coords}${piece ? `<span class="piece ${lightPiece('four', piece) ? 'light' : 'dark'}">${pieceSvg(pieceShape('four', piece), lightPiece('four', piece))}</span>` : ''}${dot}`;
+      const dataSq = inColumn ? landing : index;
+      if (interactive) squares.push(`<button type="button" class="${classes.join(' ')}" data-act="game-sq" data-sq="${dataSq}" aria-label="${escapeHtml(label)}">${body}</button>`);
+      else squares.push(`<div class="${classes.join(' ')}">${body}</div>`);
+    }
+  }
+  const name = gameById('four').name;
+  return `<div class="marble${opts.quiet ? ' is-mini' : ''}"${opts.quiet ? ' aria-hidden="true"' : ` role="group" aria-label="${escapeHtml(name)} board"`}><div class="marble-frame"><div class="marble-grid four">${squares.join('')}</div></div></div>`;
+}
+
 export function boardHtml(state, opts = {}) {
+  if (state?.id === 'four') return fourBoardHtml(state, opts);
   const flip = Boolean(opts.flip);
   const interactive = Boolean(opts.interactive);
   const targets = new Set(opts.targets || []);

@@ -258,7 +258,7 @@ async function poll() {
 }
 
 function pulse() {
-  if (!mesh || mesh.stopped || Date.now() - mesh.pulsed < 20000) return;
+  if (!mesh || mesh.stopped || Date.now() - mesh.pulsed < 15000) return;
   mesh.pulsed = Date.now();
   signalSend({ op: 'push', room: mesh.room, peer: mesh.peer, kind: 'here', body: '' }).catch(() => {});
 }

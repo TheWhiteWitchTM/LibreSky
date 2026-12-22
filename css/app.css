@@ -1934,6 +1934,27 @@ a.person.request-entry { width: 100%; }
 }
 .outline:hover { background: var(--hover); }
 .bio { white-space: pre-wrap; }
+.followed-by {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 16px 2px;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.3;
+  text-decoration: none;
+}
+.followed-by:hover { color: var(--text); }
+.hovercard .followed-by { margin: 8px 0 0; }
+.followed-faces { display: flex; flex: none; }
+.followed-faces .avatar {
+  width: 20px;
+  height: 20px;
+  margin-left: -6px;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.followed-faces .avatar:first-child { margin-left: 0; }
+.followed-faces .avatar.sm::before { font-size: 10px; }
 .counts { display: flex; gap: 14px; }
 .counts strong { color: var(--text); }
 .social-toolbar {
@@ -4841,6 +4862,11 @@ button.person[aria-pressed="true"] { background: color-mix(in srgb, var(--blue) 
     linear-gradient(165deg, #fbfaf6, #ebe4d8);
   background-size: 220px 220px, auto, auto, auto, auto;
   background-blend-mode: soft-light, normal, normal, normal, normal;
+}
+.marble-grid.four {
+  aspect-ratio: 7 / 6;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: repeat(6, minmax(0, 1fr));
 }
 .sq {
   position: relative;

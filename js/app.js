@@ -34,6 +34,10 @@ import {
   notificationSubjects,
   packHtml,
   postHtml,
+  followedByHtml,
+  prominentFollowers,
+  rememberViewer,
+  resetViewer,
   profileHtml,
   profileBannerSrc,
   articleCardHtml,
@@ -842,17 +846,59 @@ async function loadMe() {
   rememberCurrent();
   refreshBadge();
   loadRail();
-  if (did) pulsePresence(true, '', false);
+  if (did) pulsePresence(true);
   if (did && followDeskPrefs().auto) {
     const owner = did;
     setTimeout(() => { if (myDid() === owner) runFollowBack(false); }, 5000);
   }
 }
 
+const CENSUS_BEAT_MS = 30_000;
+let censusBeat = 0;
+let censusRetry = 0;
+
+function censusHandle() {
+  return me.profile?.handle || getPassword()?.handle || '';
+}
+
+function stopCensusBeat() {
+  clearTimeout(censusBeat);
+  clearTimeout(censusRetry);
+  censusBeat = 0;
+  censusRetry = 0;
+}
+
+function scheduleCensusBeat(delay = CENSUS_BEAT_MS) {
+  clearTimeout(censusBeat);
+  censusBeat = setTimeout(() => { beatCensus(); }, delay);
+}
+
 function reportOpen(pulse = false) {
   const did = myDid();
-  if (!did) return;
-  api.reportUse(did, me.profile?.handle || getPassword()?.handle || '', pulse);
+  if (!did) return Promise.resolve(false);
+  const job = api.reportUse(did, censusHandle(), pulse, pulse ? null : { force: true });
+  if (!pulse) scheduleCensusBeat();
+  return job;
+}
+
+function reportClosed(did = myDid()) {
+  if (!did) return Promise.resolve(false);
+  stopCensusBeat();
+  return api.reportUse(did, censusHandle(), true, { offline: true });
+}
+
+async function beatCensus() {
+  clearTimeout(censusBeat);
+  censusBeat = 0;
+  const did = myDid();
+  if (!signedIn() || !did) return;
+  const ok = await api.reportUse(did, censusHandle(), true);
+  if (myDid() !== did || !signedIn()) return;
+  if (ok) scheduleCensusBeat();
+  else {
+    clearTimeout(censusRetry);
+    censusRetry = setTimeout(() => { beatCensus(); }, 8_000);
+  }
 }
 
 function certsMayRepaint() {
@@ -2860,6 +2906,8 @@ const PRESENCE_HOLD_MS = 45_000;
 let presenceWrote = null;
 let presenceDid = '';
 let presenceBusy = false;
+let presenceStarted = 0;
+let presenceRetry = 0;
 
 function presenceStatusNow() {
   return document.visibilityState === 'visible' ? 'available' : 'away';
@@ -2927,7 +2975,7 @@ async function showPresence(root) {
   fillPresence(scope);
 }
 
-async function pulsePresence(force = false, override = '', report = true) {
+async function pulsePresence(force = false, override = '') {
   const did = myDid();
   if (!signedIn() || !did) return;
   if (did !== presenceDid) {
@@ -2940,9 +2988,9 @@ async function pulsePresence(force = false, override = '', report = true) {
     ? api.presenceView({ seenAt: new Date(presenceWrote.at).toISOString(), status: presenceWrote.status })
     : null;
   if (!force && !api.presencePulseDue(known, status)) return;
-  if (presenceBusy) return;
+  if (presenceBusy && Date.now() - presenceStarted < 20_000) return;
   presenceBusy = true;
-  if (report) reportOpen(true);
+  presenceStarted = Date.now();
   try {
     const view = await api.writePresence(status);
     if (myDid() !== did) return;
@@ -2950,7 +2998,8 @@ async function pulsePresence(force = false, override = '', report = true) {
     rememberPresence(did, view);
     fillPresence(document);
   } catch {
-    /* the next pulse can try again */
+    clearTimeout(presenceRetry);
+    presenceRetry = setTimeout(() => { pulsePresence(false); }, 12_000);
   } finally {
     presenceBusy = false;
   }
@@ -3922,7 +3971,48 @@ function rememberMyHighlights(shelf) {
 function profileHead(profile) {
   const links = (profileShelf.links || []).map((link) => api.presentLink(link));
   const presence = profile?.did ? viewForDid(profile.did) : null;
-  return `${profileHtml(profile, { links, presence })}<div id="profile-tabs"></div>`;
+  return `${profileHtml(profile, { links, presence, self: myDid() })}<div id="profile-tabs"></div>`;
+}
+
+function paintFollowedBy(profile) {
+  const header = document.querySelector('#view > .profile, #view .profile');
+  if (!header || !profile) return;
+  const html = profile.did && profile.did === myDid() ? '' : followedByHtml(profile);
+  const existing = header.querySelector('.followed-by');
+  if (!html) {
+    existing?.remove();
+    return;
+  }
+  if (existing) {
+    existing.outerHTML = html;
+    return;
+  }
+  const counts = header.querySelector('.counts');
+  if (counts) counts.insertAdjacentHTML('beforebegin', html);
+  else header.insertAdjacentHTML('beforeend', html);
+}
+
+async function loadKnownFollowers(profile, token) {
+  if (!signedIn() || !profile?.did || profile.did === myDid()) return;
+  const embedded = profile.viewer?.knownFollowers;
+  if (embedded?.followers?.length) paintFollowedBy(profile);
+  let data;
+  try {
+    data = await api.getKnownFollowers(profile.did);
+  } catch {
+    return;
+  }
+  if (token !== generation || shownProfile?.did !== profile.did) return;
+  const page = data?.followers || [];
+  const followers = prominentFollowers(page, 5);
+  if (!followers.length && !embedded?.followers?.length) return;
+  const count = Math.max(Number(embedded?.count) || 0, page.length, followers.length);
+  profile.viewer = {
+    ...(profile.viewer || {}),
+    knownFollowers: { count, followers: followers.length ? followers : (embedded?.followers || []) },
+  };
+  if (shownProfile?.did === profile.did) shownProfile.viewer = profile.viewer;
+  paintFollowedBy(profile);
 }
 
 function finishProfile(profile, token, html, action) {
@@ -4106,6 +4196,7 @@ async function showProfile(actor, tab, nav = 'profile') {
     const profile = await api.getProfile(actor);
     if (token !== generation) return;
     shownProfile = profile;
+    loadKnownFollowers(profile, token);
     try {
       profileShelf = await api.readShelf(profile.did);
     } catch {
@@ -9614,11 +9705,52 @@ function postFrom(node) {
   if (embedded) {
     const item = posts.get(embedded.dataset.uri);
     if (item) return { article: embedded, item, post: item.post || item };
+    return { article: embedded, item: null, post: null };
   }
   const article = node?.closest?.('.post') || node?.closest?.('article.note[data-uri]');
   if (!article) return null;
   const item = posts.get(article.dataset.uri);
-  return { article, item, post: item?.post || item };
+  return { article, item, post: item?.post || item || null };
+}
+
+function postStub(found, act) {
+  if (!found?.article?.dataset?.uri) return found;
+  if (found.post) return found;
+  if (!['like', 'bookmark', 'repost', 'more'].includes(act || '')) return found;
+  return {
+    ...found,
+    post: { uri: found.article.dataset.uri, cid: found.article.dataset.cid || '' },
+  };
+}
+
+function articlesFor(uri) {
+  const id = String(uri || '');
+  if (!id) return [];
+  const escape = window.CSS?.escape || ((value) => String(value).replace(/"/g, '\\"'));
+  return [...document.querySelectorAll(`[data-uri="${escape(id)}"]`)].filter((node) => (
+    node.dataset.uri === id && (node.classList.contains('post') || node.classList.contains('note') || node.classList.contains('embed-post'))
+  ));
+}
+
+function paintViewerButton(article, name, on, count) {
+  if (!article) return;
+  const button = ownAction(article, name);
+  if (name === 'like') {
+    article.dataset.like = on || '';
+    if (count != null) article.dataset.likeCount = String(count);
+  } else if (name === 'repost') {
+    article.dataset.repost = on || '';
+    if (count != null) article.dataset.repostCount = String(count);
+  } else if (name === 'bookmark') {
+    article.dataset.bookmarked = on ? '1' : '0';
+  }
+  if (!button) return;
+  const pressed = Boolean(on);
+  button.classList.toggle('on', pressed);
+  button.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+  button.closest('.action-group')?.classList.toggle('on', pressed);
+  const slot = button.closest('.action-group')?.querySelector('.count-link, .count');
+  if (slot && count != null) slot.textContent = compactCount(count);
 }
 
 function ownAction(root, name) {
@@ -13259,7 +13391,7 @@ async function onClick(event) {
     event.preventDefault();
     const button = event.target.closest('[data-act]');
     if (act === 'more' || act === 'repost') {
-      const found = postFrom(event.target);
+      const found = postStub(postFrom(event.target), act);
       if (found?.post) {
         if (act === 'more') moreMenu(button, found);
         else repostMenu(button, found);
@@ -13608,7 +13740,7 @@ async function onClick(event) {
     if (item?.post) openComposer({ reply: item.post });
     return;
   }
-  const found = postFrom(event.target);
+  const found = postStub(postFrom(event.target), act);
   if (!found?.post) {
     if (act === 'follow') return toggleFollow(event.target.closest('[data-act="follow"]'));
     if (act === 'profile-posts') return togglePostNotes();
@@ -14512,30 +14644,41 @@ async function onMenu(event) {
   }
 }
 
+function paintViewer(uri, name, on, count) {
+  articlesFor(uri).forEach((node) => paintViewerButton(node, name, on, count));
+}
+
 async function toggleLike(found) {
   if (!signedIn()) return requireSignIn();
-  const article = found.article;
-  const existing = article.dataset.like;
-  const button = ownAction(article, 'like');
-  if (!button) return;
-  const previous = Number(article.dataset.likeCount || 0);
-  const nextOn = !existing;
-  article.dataset.like = nextOn ? 'pending' : '';
-  article.dataset.likeCount = String(Math.max(0, previous + (nextOn ? 1 : -1)));
-  button.classList.toggle('on', nextOn);
-  button.closest('.action-group')?.classList.toggle('on', nextOn);
-  const likeCount = button.closest('.action-group')?.querySelector('.count-link, .count');
-  if (likeCount) likeCount.textContent = compactCount(article.dataset.likeCount);
+  const article = found?.article;
+  const uri = article?.dataset?.uri || found?.post?.uri || '';
+  const cid = article?.dataset?.cid || found?.post?.cid || '';
+  if (!uri) return;
+  if (article && !ownAction(article, 'like')) return;
+  const existing = article?.dataset?.like || '';
+  const removing = Boolean(existing) && existing !== 'pending';
+  if (!removing && !cid) {
+    showError('This post is still loading.');
+    return;
+  }
+  const previous = Number(article?.dataset?.likeCount || found?.post?.likeCount || 0);
+  const nextCount = Math.max(0, previous + (removing ? -1 : 1));
+  const optimistic = removing ? '' : 'pending';
+  rememberViewer(uri, { like: optimistic, likeCount: nextCount });
+  paintViewer(uri, 'like', optimistic, nextCount);
   try {
-    if (existing && existing !== 'pending') await api.deleteRecord(existing);
-    else article.dataset.like = (await api.like(article.dataset.uri, article.dataset.cid)).uri;
+    let record = '';
+    if (removing) await api.deleteRecord(existing);
+    else {
+      const made = await api.like(uri, cid);
+      if (!made?.uri) throw new Error('The like did not save.');
+      record = made.uri;
+    }
+    rememberViewer(uri, { like: record, likeCount: nextCount });
+    paintViewer(uri, 'like', record, nextCount);
   } catch (error) {
-    article.dataset.like = existing;
-    article.dataset.likeCount = String(previous);
-    button.classList.toggle('on', Boolean(existing));
-    button.closest('.action-group')?.classList.toggle('on', Boolean(existing));
-    const rolled = button.closest('.action-group')?.querySelector('.count-link, .count');
-    if (rolled) rolled.textContent = compactCount(previous);
+    rememberViewer(uri, { like: existing, likeCount: previous });
+    paintViewer(uri, 'like', existing, previous);
     showError(error.message);
   }
 }
@@ -14549,28 +14692,35 @@ function compactCount(value) {
 
 async function toggleRepost(found) {
   if (!signedIn()) return requireSignIn();
-  const article = found.article;
-  const existing = article.dataset.repost;
-  const button = ownAction(article, 'repost');
-  if (!button) return;
-  const previous = Number(article.dataset.repostCount || 0);
-  const nextOn = !existing;
-  const nextCount = Math.max(0, previous + (nextOn ? 1 : -1));
-  article.dataset.repost = nextOn ? 'pending' : '';
-  article.dataset.repostCount = String(nextCount);
-  button?.classList.toggle('on', nextOn);
-  button?.closest('.action-group')?.classList.toggle('on', nextOn);
-  const count = button?.closest('.action-group')?.querySelector('.count-link, .count');
-  if (count) count.textContent = compactCount(nextCount);
+  const article = found?.article;
+  const uri = article?.dataset?.uri || found?.post?.uri || '';
+  const cid = article?.dataset?.cid || found?.post?.cid || '';
+  if (!uri) return;
+  if (article && !ownAction(article, 'repost')) return;
+  const existing = article?.dataset?.repost || '';
+  const removing = Boolean(existing) && existing !== 'pending';
+  if (!removing && !cid) {
+    showError('This post is still loading.');
+    return;
+  }
+  const previous = Number(article?.dataset?.repostCount || found?.post?.repostCount || 0);
+  const nextCount = Math.max(0, previous + (removing ? -1 : 1));
+  const optimistic = removing ? '' : 'pending';
+  rememberViewer(uri, { repost: optimistic, repostCount: nextCount });
+  paintViewer(uri, 'repost', optimistic, nextCount);
   try {
-    if (existing && existing !== 'pending') await api.deleteRecord(existing);
-    else article.dataset.repost = (await api.repost(article.dataset.uri, article.dataset.cid)).uri;
+    let record = '';
+    if (removing) await api.deleteRecord(existing);
+    else {
+      const made = await api.repost(uri, cid);
+      if (!made?.uri) throw new Error('The repost did not save.');
+      record = made.uri;
+    }
+    rememberViewer(uri, { repost: record, repostCount: nextCount });
+    paintViewer(uri, 'repost', record, nextCount);
   } catch (error) {
-    article.dataset.repost = existing;
-    article.dataset.repostCount = String(previous);
-    button?.classList.toggle('on', Boolean(existing));
-    button?.closest('.action-group')?.classList.toggle('on', Boolean(existing));
-    if (count) count.textContent = compactCount(previous);
+    rememberViewer(uri, { repost: existing, repostCount: previous });
+    paintViewer(uri, 'repost', existing, previous);
     showError(error.message);
   }
 }
@@ -14604,25 +14754,36 @@ async function toggleBlock(button) {
 
 async function toggleBookmark(found) {
   if (!signedIn()) return requireSignIn();
-  const article = found.article;
-  const on = article.dataset.bookmarked === '1';
-  const button = article.querySelector('.action.bookmark');
+  const article = found?.article;
+  const uri = article?.dataset?.uri || found?.post?.uri || '';
+  const cid = article?.dataset?.cid || found?.post?.cid || '';
+  if (!uri) return;
+  const on = article?.dataset?.bookmarked === '1';
+  if (!on && !cid) {
+    showError('This post is still loading.');
+    return;
+  }
+  rememberViewer(uri, { bookmarked: !on });
+  paintViewer(uri, 'bookmark', on ? '' : '1');
   try {
-    if (on) await api.removeBookmark(article.dataset.uri);
-    else await api.bookmark(article.dataset.uri, article.dataset.cid);
+    if (on) await api.removeBookmark(uri);
+    else await api.bookmark(uri, cid);
+    rememberViewer(uri, { bookmarked: !on });
     if (on && parseHash()[0] === 'bookmarks') {
-      article.remove();
+      article?.remove();
       if (!$('view').querySelector('.post')) {
         $('view').insertAdjacentHTML('beforeend', emptyHtml('No bookmarks', 'Tap the bookmark on a post to save it here.'));
       }
       toast('Bookmark removed');
       return;
     }
-    article.dataset.bookmarked = on ? '0' : '1';
-    button?.classList.toggle('on', !on);
-    button?.setAttribute('aria-pressed', on ? 'false' : 'true');
+    paintViewer(uri, 'bookmark', on ? '' : '1');
     toast(on ? 'Bookmark removed' : 'Bookmarked');
-  } catch (error) { showError(error.message); }
+  } catch (error) {
+    rememberViewer(uri, { bookmarked: on });
+    paintViewer(uri, 'bookmark', on ? '1' : '');
+    showError(error.message);
+  }
 }
 
 let sendChatPost = null;
@@ -15416,6 +15577,7 @@ async function startPassword() {
   }
   const button = $('login-password-btn');
   button.disabled = true;
+  const leaving = myDid();
   const previousOauth = getOauth();
   const previousPassword = getPassword();
   rememberCurrent();
@@ -15427,6 +15589,8 @@ async function startPassword() {
     $('login-password').value = '';
     closeGate();
     await loadMe();
+    resetViewer();
+    if (leaving && leaving !== myDid()) await reportClosed(leaving);
     reportOpen();
     if (!location.hash || location.hash === '#' || location.hash === '#/') location.hash = '#/';
     route();
@@ -15444,6 +15608,7 @@ async function startPassword() {
 
 async function useAccount(entry) {
   if (!entry?.did) throw new Error('That account is not saved on this browser.');
+  resetViewer();
   if (entry.kind === 'password') {
     setOauth(null);
     const session = getPasswordBook(entry.did) || entry.session;
@@ -15470,9 +15635,10 @@ async function switchAccount(did) {
     if (parseHash()[0] !== 'settings') location.hash = '#/';
     return;
   }
+  const leaving = myDid();
   switchLock += 1;
   rememberCurrent();
-  const previous = listAccounts().find((item) => item.did === myDid());
+  const previous = listAccounts().find((item) => item.did === leaving);
   const entry = listAccounts().find((item) => item.did === did);
   if (!entry) {
     switchLock -= 1;
@@ -15480,6 +15646,7 @@ async function switchAccount(did) {
     return;
   }
   try {
+    if (leaving && leaving !== did) await reportClosed(leaving);
     await useAccount(entry);
     closeGate();
     location.hash = '#/';
@@ -15530,7 +15697,8 @@ async function removeAccount(did) {
 async function signOut() {
   const did = myDid();
   if (did) {
-    reportOpen(true);
+    reportClosed(did);
+    resetViewer();
     try {
       await Promise.race([
         api.writePresence('away'),
@@ -17221,11 +17389,15 @@ async function boot() {
       refreshBadge();
       refreshCerts(true);
       if (signedIn() && followDeskPrefs().auto) runFollowBack(false);
+      beatCensus();
     }
     pulsePresence(false);
     showPresence(document);
   });
-  window.addEventListener('pagehide', () => { pulsePresence(true, 'away'); });
+  window.addEventListener('pagehide', () => {
+    pulsePresence(true, 'away');
+    reportClosed();
+  });
   setInterval(() => { if (document.visibilityState === 'visible') refreshBadge(); }, 4000);
   setInterval(() => { pulsePresence(false); }, 60_000);
   setInterval(() => { if (document.visibilityState === 'visible') showPresence(document); }, 60000);

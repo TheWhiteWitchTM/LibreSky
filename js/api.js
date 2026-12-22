@@ -65,12 +65,12 @@ function accessExpired(token) {
   }
 }
 
-/** One check-in body, or null when this open was already sent inside the start window. */
-export function censusCall(did, handle, sentAt = 0, now = Date.now()) {
+/** One check-in body, or null when this open was already sent inside the start window. A forced call, including a close, always sends. */
+export function censusCall(did, handle, sentAt = 0, now = Date.now(), force = false) {
   const id = String(did || '').trim();
   if (!id) return null;
   const last = Number(sentAt) || 0;
-  if (last > 0 && now >= last && now - last < CENSUS_WINDOW_MS) return null;
+  if (!force && last > 0 && now >= last && now - last < CENSUS_WINDOW_MS) return null;
   return {
     did: id,
     handle: String(handle || '').trim().replace(/^@/, ''),
@@ -143,22 +143,36 @@ export function payStart(product, amount) {
   return payFetch('', { method: 'POST', body });
 }
 
-/** Tell the LibreSky server this account is open. A pulse runs about once a minute. An offline server stays quiet. */
-export function reportUse(did, handle, pulse = false) {
-  const call = censusCall(did, handle, censusAt.get(String(did || '').trim()) || 0);
-  if (!call) return;
+/**
+ * Tell the LibreSky server this account is open.
+ * A pulse runs about every half minute. `{ offline: true }` says the window closed.
+ * A skipped pulse inside the start window still counts as sent. A failed send returns false.
+ */
+export function reportUse(did, handle, pulse = false, extra = null) {
+  const offline = extra?.offline === true;
+  const force = offline || extra?.force === true;
+  const id = String(did || '').trim();
+  const call = censusCall(did, handle, censusAt.get(id) || 0, Date.now(), force);
+  if (!call) return Promise.resolve(true);
   censusAt.set(call.did, call.at);
-  const body = JSON.stringify({ did: call.did, handle: call.handle, pulse: Boolean(pulse) });
-  fetch(CENSUS_URL, {
+  const body = JSON.stringify({
+    did: call.did,
+    handle: call.handle,
+    pulse: Boolean(pulse) || offline,
+    ...(offline ? { offline: true } : {}),
+  });
+  return fetch(CENSUS_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body,
     keepalive: true,
   }).then((res) => {
-    if (res.ok) return;
+    if (res.ok) return true;
     if (censusAt.get(call.did) === call.at) censusAt.delete(call.did);
+    return false;
   }).catch(() => {
     if (censusAt.get(call.did) === call.at) censusAt.delete(call.did);
+    return false;
   });
 }
 
@@ -803,6 +817,15 @@ export async function writeClientSettings(record) {
 
 export function getFollowers(actor, cursor, signal, limit = 30) {
   return xrpc('app.bsky.graph.getFollowers', { params: { actor, limit, cursor }, signal });
+}
+
+/** People you follow who also follow this account. One page, most useful names first on the profile. */
+export function getKnownFollowers(actor, cursor, signal) {
+  return xrpc('app.bsky.graph.getKnownFollowers', {
+    params: { actor, limit: 50, cursor },
+    signal,
+    auth: 'required',
+  });
 }
 
 export function getFollows(actor, cursor, signal, limit = 30) {
