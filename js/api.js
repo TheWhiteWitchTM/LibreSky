@@ -829,22 +829,26 @@ export async function getKnownFollowers(actor, cursor, signal) {
     const ready = await ensurePasswordSession();
     const token = ready ? getPassword()?.accessJwt : '';
     if (token) {
-      try {
-        const res = await fetch(`${PUBLIC}${xrpcPath('app.bsky.graph.getKnownFollowers', params)}`, {
-          headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-          signal,
-        });
-        if (res.ok) return readXrpcResponse(res);
-      } catch (error) {
-        if (error?.name === 'AbortError') throw error;
+      // public.api.bsky.app answers 401 to a real access token. The signed-in AppView is api.bsky.app.
+      for (const host of ['https://api.bsky.app', 'https://bsky.social']) {
+        try {
+          const res = await fetch(`${host}${xrpcPath('app.bsky.graph.getKnownFollowers', params)}`, {
+            headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+            signal,
+          });
+          if (res.ok) return readXrpcResponse(res);
+        } catch (error) {
+          if (error?.name === 'AbortError') throw error;
+        }
       }
     }
   }
-  return xrpc('app.bsky.graph.getKnownFollowers', {
-    params,
-    signal,
-    auth: 'required',
-  });
+  try {
+    return await appview('app.bsky.graph.getKnownFollowers', { params, signal, auth: 'required' });
+  } catch (error) {
+    if (error?.name === 'AbortError' || error?.status === 401 || error?.status === 403) throw error;
+    return xrpc('app.bsky.graph.getKnownFollowers', { params, signal, auth: 'required' });
+  }
 }
 
 export function getFollows(actor, cursor, signal, limit = 30) {

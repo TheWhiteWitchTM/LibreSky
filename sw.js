@@ -1,4 +1,4 @@
-const CACHE = 'libresky-2026-12-22-pong';
+const CACHE = 'libresky-2026-12-22-follow';
 
 const SHELL = [
   './',

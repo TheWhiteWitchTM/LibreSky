@@ -11973,17 +11973,19 @@ async function openHover(found) {
     : `<div class="hover-body"><strong>@${escapeHtml(found.id)}</strong><p class="dim">Loading…</p></div>`;
   if (cached) showPresence(card);
   placeHover(card, found.link);
-  if (cached) return;
   const seq = ++hoverSeq;
   try {
-    const profile = await api.getProfile(found.id);
-    if (profile?.did) hoverProfiles.set(profile.did, profile);
-    if (profile?.handle) hoverProfiles.set(profile.handle, profile);
-    hoverProfiles.set(found.id, profile);
-    if (seq !== hoverSeq || hoverActor !== found.id || card._anchor !== found.link) return;
-    card.innerHTML = hoverCardHtml(profile, myDid());
-    showPresence(card);
-    if (found.link?.isConnected) placeHover(card, found.link);
+    let profile = cached;
+    if (!profile) {
+      profile = await api.getProfile(found.id);
+      if (profile?.did) hoverProfiles.set(profile.did, profile);
+      if (profile?.handle) hoverProfiles.set(profile.handle, profile);
+      hoverProfiles.set(found.id, profile);
+      if (seq !== hoverSeq || hoverActor !== found.id || card._anchor !== found.link) return;
+      card.innerHTML = hoverCardHtml(profile, myDid());
+      showPresence(card);
+      if (found.link?.isConnected) placeHover(card, found.link);
+    }
     if (profile?.did && profile.did !== myDid()) {
       await loadKnownFollowers(profile, null);
       if (seq !== hoverSeq || hoverActor !== found.id || card._anchor !== found.link) return;
