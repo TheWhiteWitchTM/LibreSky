@@ -1,0 +1,11 @@
+# Link-preview crawlers skip a picture that must be revalidated.
+# Detach the asset default, then send one cache lifetime.
+/assets/banner.jpg
+  ! Cache-Control
+  Cache-Control: public, max-age=604800
+  Access-Control-Allow-Origin: *
+
+/assets/banner.png
+  ! Cache-Control
+  Cache-Control: public, max-age=604800
+  Access-Control-Allow-Origin: *

@@ -25,7 +25,7 @@ jobs:
       - name: Stage static site
         run: |
           mkdir -p _site/download
-          cp -a CNAME index.html 404.html client-metadata.json manifest.webmanifest sw.js LICENSE README.md CHANGES.md .nojekyll _site/
+          cp -a CNAME index.html 404.html client-metadata.json manifest.webmanifest sw.js LICENSE README.md CHANGES.md .nojekyll _headers _site/
           cp -a css js assets _site/
           mkdir -p _site/lib
           cp -a lib/dist _site/lib/

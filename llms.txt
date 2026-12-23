@@ -16,7 +16,7 @@ LibreSky is open source under the MIT license. Sign in with a Bluesky account. T
 - Profile highlights, articles, and a row of social links, stored as public account records
 - Available on a profile, in chat, and on a voice or video call when that person has LibreSky open
 - Feeds, lists, starter packs, and communities stored on the LibreSky server
-- Games, including Mancala, against the computer or one other person
+- Games, including Lines of Action and Mancala, against the computer or one other person
 - Follow back and follow cleanup
 - Desktop apps for Linux, Windows, and Mac
 

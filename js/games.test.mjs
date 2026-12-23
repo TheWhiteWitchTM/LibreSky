@@ -273,8 +273,68 @@ test('mancala sows into the store, captures across, and sweeps the end', () => {
   assert.equal(parseGameMessage(gameLine('3k2j4h5g6f7ab', 'five', 'move', 'd4')).game, 'five');
 });
 
+test('lines of action jumps its own pieces, stops at an enemy, and connects', () => {
+  const start = startGame('lines');
+  assert.equal(start.turn, 'b');
+  assert.equal(start.board.filter((piece) => piece === 'b').length, 12);
+  assert.equal(start.board.filter((piece) => piece === 'w').length, 12);
+  assert.equal(resultOf(start).over, false);
+  assert.ok(legalMoves(start).includes('b8b6'));
+  const whiteTurn = startGame('lines');
+  whiteTurn.turn = 'w';
+  assert.ok(legalMoves(whiteTurn).includes('a2a8'));
+  const hopped = applyMove(whiteTurn, 'a2a8');
+  assert.equal(hopped.board[name('a8')], 'w');
+  assert.equal(hopped.board[name('a7')], 'w');
+  assert.equal(hopped.board[name('a2')], '');
+  const black = applyMove(start, 'b8b6');
+  assert.equal(black.board[name('b6')], 'b');
+  assert.equal(black.board[name('b8')], '');
+  assert.equal(black.turn, 'w');
+  const reply = applyMove(black, 'a7c7');
+  assert.equal(reply.board[name('c7')], 'w');
+  assert.equal(reply.turn, 'b');
+  const blocked = startGame('lines');
+  blocked.board = Array(64).fill('');
+  blocked.board[name('d4')] = 'b';
+  blocked.board[name('d5')] = 'w';
+  blocked.turn = 'b';
+  assert.equal(legalMoves(blocked).includes('d4d6'), false);
+  assert.ok(legalMoves(blocked).includes('d4d2'));
+  const taken = applyMove(blocked, 'd4d6');
+  assert.equal(taken, null);
+  const capture = startGame('lines');
+  capture.board = Array(64).fill('');
+  capture.board[name('d4')] = 'b';
+  capture.board[name('d6')] = 'w';
+  capture.turn = 'b';
+  const wonSquare = applyMove(capture, 'd4d6');
+  assert.equal(wonSquare.board[name('d6')], 'b');
+  assert.equal(wonSquare.board[name('d4')], '');
+  assert.equal(resultOf(wonSquare).winner, 'b');
+  assert.equal(resultOf(wonSquare).reason, 'joined');
+  const connected = startGame('lines');
+  connected.board = Array(64).fill('');
+  connected.board[name('d4')] = 'b';
+  connected.board[name('d5')] = 'b';
+  connected.board[name('e5')] = 'b';
+  connected.board[name('a1')] = 'w';
+  connected.board[name('h8')] = 'w';
+  connected.turn = 'w';
+  connected.moves = ['d1d4'];
+  connected.sans = connected.moves.slice();
+  assert.equal(resultOf(connected).winner, 'b');
+  assert.equal(resultOf(connected).reason, 'joined');
+  assert.equal(opposite('lines', 'b'), 'w');
+  assert.equal(flipped('lines', 'b'), false);
+  assert.equal(flipped('lines', 'w'), true);
+  const html = boardHtml(start, { quiet: true });
+  assert.match(html, /marble-frame/);
+  assert.equal(parseGameMessage(gameLine('3k2j4h5g6f7ab', 'lines', 'move', 'b8b6')).data, 'b8b6');
+});
+
 test('each simple AI returns a legal move', () => {
-  ['chess', 'checkers', 'reversi', 'fox', 'break', 'five', 'four', 'mancala'].forEach((id) => {
+  ['chess', 'checkers', 'reversi', 'fox', 'break', 'five', 'four', 'mancala', 'lines'].forEach((id) => {
     const state = startGame(id);
     const move = chooseMove(state);
     assert.ok(legalMoves(state).includes(move), `${id} ai played ${move}`);
@@ -300,10 +360,10 @@ test('a pushed invite replays for the other player', () => {
 
 test('the games page shows a sample board for every game', () => {
   const html = gamesPageHtml();
-  ['Chess', 'Checkers', 'Reversi', 'Fox and hounds', 'Breakthrough', 'Connect Four', 'Five in a row', 'Mancala', 'Table soccer'].forEach((name) => {
+  ['Lines of Action', 'Chess', 'Checkers', 'Reversi', 'Fox and hounds', 'Breakthrough', 'Connect Four', 'Five in a row', 'Mancala', 'Table soccer'].forEach((name) => {
     assert.ok(html.includes(name));
   });
-  assert.ok(html.indexOf('data-game="mancala"') < html.indexOf('data-game="chess"'));
+  assert.ok(html.indexOf('data-game="lines"') < html.indexOf('data-game="chess"'));
   assert.ok(html.includes('Play AI'));
   assert.ok(html.includes('LibreSky player'));
   assert.ok(html.includes('marble'));
@@ -313,7 +373,7 @@ test('the games page shows a sample board for every game', () => {
   assert.ok(chess.includes('fill="#000000"'));
   assert.ok(chess.includes('stroke="#ffffff"'));
   assert.ok(chess.includes('width="64" height="64"'));
-  ['chess', 'checkers', 'reversi', 'fox', 'break', 'five', 'four', 'mancala'].forEach((id) => {
+  ['chess', 'checkers', 'reversi', 'fox', 'break', 'five', 'four', 'mancala', 'lines'].forEach((id) => {
     const sample = sampleState(id);
     assert.ok(sample.moves.length > 0, `${id} sample did not play`);
     assert.ok(boardHtml(sample, { quiet: true }).includes('marble-frame'));

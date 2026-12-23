@@ -1388,7 +1388,7 @@ function messagePreview(message) {
   if (type.endsWith('systemMessageView')) return systemMessageLine(message.data, () => '') || 'Group update';
   const gameLine = parseGameMessage(message.text);
   if (gameLine) {
-    const names = { chess: 'Chess', checkers: 'Checkers', reversi: 'Reversi', fox: 'Fox and hounds', break: 'Breakthrough', five: 'Five in a row', four: 'Connect Four', mancala: 'Mancala' };
+    const names = { chess: 'Chess', checkers: 'Checkers', reversi: 'Reversi', fox: 'Fox and hounds', break: 'Breakthrough', five: 'Five in a row', four: 'Connect Four', mancala: 'Mancala', lines: 'Lines of Action' };
     const name = names[gameLine.game] || 'Game';
     if (gameLine.kind === 'invite') return `${name} invite`;
     return name;
