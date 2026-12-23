@@ -94,6 +94,7 @@ import {
   repostItems,
 } from './gallery.js';
 import { accountGone, aiTag, applySettledConvos, applyShortLinks, caretToken, caretWord, convoIsRequest, convoUnread, escapeHtml, followBackDue, followCleanupMatch, followSpam, forceStyles, fullCount, graphemeLength, groupInfo, hostOf, joinCodeFromText, latestGroupCall, liveStatusActive, liveUriAllowed, memberRole, messageSender, messagesForConvo, needsFollowBack, normalizeSentMessage, notesHaveFollowBack, omitTrailingPostLink, ownUnread, parseCallMessage, parseGameMessage, parseHash, parsePlayMessage, parseShareMessage, partitionConvos, playLine, postHash, profileHash, replyTargets, richText, safeUrl, shouldFollowBack, streamPlayer, styleFlags, tagFromQuery, timeAgo, toShortUrl, toggleStyle, trailingUrl, trimLink, withoutTrailingUrl } from './util.js';
+import { cardHtml, communityLink, filterCommunities, headHtml } from './community.js';
 import { activeMatch, applyMove, boardView, chooseMove, describe, flipped, gameById, gameLine, gamesPageHtml, logHtml, pickSquare, promoHtml, replayGame, resultOf, startGame } from './games.js';
 import { arcadeCues, arcadeTitle, drawArcade, isArcade, queueDir, queueHockey, queuePong, queueSoccer, startHockey, startPong, startSnakes, startSoccer, stepHockey, stepPong, stepSnakes, stepSoccer } from './arcade.js';
 import { gifDescription, gifRecordUrl, isAnimatedGif } from './gif.js';
@@ -149,6 +150,8 @@ const me = { profile: null };
 let client = null;
 let oauthReady = null;
 let generation = 0;
+let communityCatalog = [];
+let communityOpen = null;
 let pager = null;
 let selected = -1;
 let searchSort = 'latest';
@@ -481,7 +484,7 @@ function applyA11y(prefs = a11yPrefs()) {
   else delete document.documentElement.dataset.reader;
 }
 
-const MORE_NAV = new Set(['feeds', 'feed', 'lists', 'list', 'packs', 'pack']);
+const MORE_NAV = new Set(['feeds', 'feed', 'lists', 'list', 'packs', 'pack', 'communities', 'community']);
 
 function syncStrip(scroller) {
   const strip = scroller?.closest?.('.tab-strip');
@@ -3870,6 +3873,185 @@ async function showList(uri) {
   }
 }
 
+function paintCommunityRows(query) {
+  const rows = filterCommunities(communityCatalog, query).map((card) => cardHtml(card)).join('');
+  const box = $('community-rows');
+  if (!box) return;
+  if (rows) box.innerHTML = rows;
+  else if (String(query || '').trim()) box.innerHTML = '<p class="dim">Nothing matched that search.</p>';
+  else box.innerHTML = '<p class="dim">No communities yet. Create one. It gets a hashtag, a logo, and a manager.</p>';
+}
+
+async function showCommunities() {
+  const token = ++generation;
+  setChrome({ title: 'Communities', nav: 'communities' });
+  showSkeletons();
+  try {
+    const data = await api.communityList();
+    if (token !== generation) return;
+    communityCatalog = data.communities || [];
+    const tools = `<div class="toolbar"><button type="button" class="primary small" data-act="community-new">New community</button></div><form id="community-find" class="add-row"><input id="community-q" placeholder="Search communities" autocomplete="off" spellcheck="false"><button class="primary small" type="submit">Search</button></form>`;
+    $('view').innerHTML = `${tools}<div class="directory" id="community-rows"></div>`;
+    paintCommunityRows('');
+  } catch (error) {
+    if (!cancelled(token, error)) $('view').innerHTML = emptyHtml('Could not load communities', error.message);
+  }
+}
+
+function memberPosts(posts, people) {
+  const ids = new Set((people || []).map((person) => person.did));
+  return (posts || []).filter((post) => ids.has(post?.author?.did)).map((post) => ({ post }));
+}
+
+async function showCommunity(id) {
+  const token = ++generation;
+  setChrome({ title: 'Community', nav: 'communities', back: true });
+  showSkeletons();
+  try {
+    const data = await api.communityGet(id);
+    if (token !== generation) return;
+    const community = data.community;
+    if (!community?.id) {
+      $('view').innerHTML = emptyHtml('Community', 'That community was not found.');
+      return;
+    }
+    communityOpen = community;
+    if (community.title) $('title').textContent = community.title;
+    const mine = myDid();
+    const manager = community.you === 'manager';
+    const member = manager || community.you === 'member';
+    const creator = community.createdBy === mine;
+    const buttons = [];
+    if (signedIn() && !member && community.join !== 'invite') buttons.push(`<button type="button" class="primary small" data-act="community-join" data-id="${escapeHtml(community.id)}">Join</button>`);
+    if (member) buttons.push(`<button type="button" class="primary small" data-act="community-post" data-tag="${escapeHtml(community.hashtag)}">Post</button>`);
+    buttons.push(miniButton('community-share', 'Share', { id: community.id }));
+    if (signedIn() && community.uri && community.cid) buttons.push(miniButton('community-pin', 'Add to profile', { uri: community.uri, cid: community.cid }));
+    if (manager) buttons.push(miniButton('community-edit', 'Edit', { id: community.id }));
+    if (member && !creator) buttons.push(miniButton('community-leave', 'Leave', { id: community.id }, true));
+    if (creator) buttons.push(miniButton('community-delete', 'Delete', { id: community.id, name: community.title || 'this community' }, true));
+    const invite = !member && community.join === 'invite'
+      ? '<p class="dim">A manager adds people to this community.</p>'
+      : '';
+    const add = manager
+      ? `<form id="community-add" class="add-row" data-id="${escapeHtml(community.id)}"><input id="community-add-handle" placeholder="Add a handle" autocomplete="off" spellcheck="false"><select id="community-add-role" aria-label="Role"><option value="member">Member</option><option value="manager">Manager</option></select><button class="primary small" type="submit">Add</button></form>`
+      : '';
+    let profiles = [];
+    try {
+      const got = await api.getProfiles((community.people || []).map((person) => person.did));
+      if (token !== generation) return;
+      profiles = got.profiles || [];
+    } catch {
+      profiles = [];
+    }
+    const byDid = new Map(profiles.map((profile) => [profile.did, profile]));
+    const ordered = [...(community.people || [])].sort((a, b) => {
+      if (a.did === community.createdBy) return -1;
+      if (b.did === community.createdBy) return 1;
+      if (a.role !== b.role) return a.role === 'manager' ? -1 : 1;
+      return 0;
+    });
+    const people = ordered.map((person) => {
+      const profile = byDid.get(person.did) || { did: person.did, handle: person.did, displayName: person.did };
+      const role = person.did === community.createdBy ? 'Creator' : (person.role === 'manager' ? 'Manager' : 'Member');
+      const remove = manager && person.did !== community.createdBy && person.did !== mine
+        ? miniButton('community-remove', 'Remove', { id: community.id, did: person.did }, true)
+        : '';
+      return actorHtml(profile, { follow: signedIn(), self: mine, extra: `<span class="dim">${role}</span>${remove}` });
+    }).join('');
+    $('view').innerHTML = `${headHtml(community)}${buttons.length ? `<div class="toolbar">${buttons.join('')}</div>` : ''}${invite}${add}${people ? `<div class="directory">${people}</div>` : ''}`;
+    const feed = await api.searchPosts(`#${community.hashtag}`);
+    if (token !== generation) return;
+    const items = memberPosts(feed.posts, community.people);
+    if (items.length) paintFeed(items, { append: true });
+    else if (!feed.cursor) $('view').insertAdjacentHTML('beforeend', emptyHtml('No posts', 'Members have not used this hashtag yet.'));
+    const more = async (cursor) => {
+      const page = await api.searchPosts(`#${community.hashtag}`, cursor);
+      if (token !== generation) return;
+      const next = memberPosts(page.posts, community.people);
+      if (next.length) paintFeed(next, { append: true });
+      pagerFor(page.cursor, more);
+    };
+    pagerFor(feed.cursor, more);
+  } catch (error) {
+    if (!cancelled(token, error)) $('view').innerHTML = emptyHtml('Could not load this community', error.message);
+  }
+}
+
+function openCommunityForm(community) {
+  const dialog = $('community-form');
+  if (!dialog) return;
+  dialog.dataset.id = community?.id || '';
+  const title = $('community-form-title');
+  if (title) title.textContent = community ? 'Edit community' : 'New community';
+  if ($('community-title')) $('community-title').value = community?.title || '';
+  if ($('community-tag')) $('community-tag').value = community?.hashtag || '';
+  if ($('community-desc')) $('community-desc').value = community?.description || '';
+  if ($('community-join')) $('community-join').value = community?.join === 'invite' ? 'invite' : 'open';
+  if ($('community-logo')) $('community-logo').value = '';
+  const clear = $('community-clear-label');
+  if (clear) clear.hidden = !community?.logo;
+  if ($('community-clear')) $('community-clear').checked = false;
+  if (!dialog.open) dialog.showModal();
+}
+
+function readLogoFile(file) {
+  return new Promise((resolve, reject) => {
+    if (!file) {
+      resolve(null);
+      return;
+    }
+    if (file.size > 350000) {
+      reject(new Error('Use a logo under 350 KB.'));
+      return;
+    }
+    const mime = file.type === 'image/jpg' ? 'image/jpeg' : file.type;
+    if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(mime)) {
+      reject(new Error('Use a PNG, JPEG, WebP, or GIF logo.'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const data = result.slice(result.indexOf(',') + 1);
+      resolve({ mime, data });
+    };
+    reader.onerror = () => reject(new Error('That logo could not be read.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function saveCommunityForm(event) {
+  event.preventDefault();
+  if (!signedIn()) return requireSignIn();
+  const button = $('community-save');
+  if (button) button.disabled = true;
+  try {
+    const id = $('community-form')?.dataset.id || '';
+    const logo = await readLogoFile($('community-logo')?.files?.[0]);
+    const body = {
+      op: id ? 'update' : 'create',
+      title: $('community-title')?.value || '',
+      description: $('community-desc')?.value || '',
+      hashtag: $('community-tag')?.value || '',
+      join: $('community-join')?.value || 'open',
+    };
+    if (id) body.id = id;
+    if (logo) body.logo = logo;
+    if ($('community-clear')?.checked) body.clearLogo = true;
+    const data = await api.communityPost(body);
+    $('community-form')?.close();
+    toast(id ? 'Community saved' : 'Community created');
+    const nextId = data.community?.id || id;
+    const next = `#/community/${encodeURIComponent(nextId)}`;
+    if ((location.hash || '') === next) route();
+    else location.hash = next;
+  } catch (error) {
+    showError(error.message);
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
 const PROFILE_FILTERS = {
   posts: ['posts_and_author_threads', 'Posts'],
   replies: ['posts_with_replies', 'Replies'],
@@ -3935,18 +4117,22 @@ function featuredTab(view) {
   const inner = view.record && view.record.text == null ? view.record : null;
   const label = kind === 'pack'
     ? (inner?.name || view.name || 'Starter pack')
-    : kind === 'list'
-      ? (view.name || 'List')
-      : kind === 'labeler'
-        ? (view.creator?.displayName || view.creator?.handle || 'Labeler')
-        : (view.displayName || view.name || 'Feed');
+    : kind === 'community'
+      ? (view.title || view.displayName || view.name || 'Community')
+      : kind === 'list'
+        ? (view.name || 'List')
+        : kind === 'labeler'
+          ? (view.creator?.displayName || view.creator?.handle || 'Labeler')
+          : (view.displayName || view.name || 'Feed');
   const href = kind === 'feed'
     ? `#/feed/${encodeURIComponent(view.uri)}`
-    : kind === 'list'
-      ? `#/list/${encodeURIComponent(view.uri)}`
-      : kind === 'pack'
-        ? `#/pack/${encodeURIComponent(view.uri)}`
-        : '';
+    : kind === 'community'
+      ? `#/community/${encodeURIComponent(String(view.uri || '').split('/').pop() || '')}`
+      : kind === 'list'
+        ? `#/list/${encodeURIComponent(view.uri)}`
+        : kind === 'pack'
+          ? `#/pack/${encodeURIComponent(view.uri)}`
+          : '';
   if (!href) return null;
   return { href, label };
 }
@@ -4353,6 +4539,23 @@ function paintAttachCurrent() {
 async function resolveFeatured(ref) {
   const uri = ref?.uri || '';
   try {
+    if (uri.includes('/app.libresky.server.community/')) {
+      const data = await api.communityGet(uri.split('/').pop());
+      const community = data?.community;
+      if (!community?.uri) return null;
+      return {
+        uri: community.uri,
+        cid: community.cid,
+        title: community.title,
+        displayName: community.title,
+        name: community.title,
+        description: community.description,
+        avatar: community.logo,
+        logo: community.logo,
+        members: community.members,
+        $type: 'app.libresky.server.community',
+      };
+    }
     if (uri.includes('/app.bsky.feed.generator/')) return (await api.getFeedGenerator(uri))?.view || null;
     if (uri.includes('/app.bsky.graph.starterpack/')) return (await api.getStarterPack(uri))?.starterPack || null;
     if (uri.includes('/app.bsky.graph.list/')) return (await api.getList(uri, null, null, 1))?.list || null;
@@ -4364,11 +4567,13 @@ async function resolveFeatured(ref) {
 
 function featuredStub(item) {
   const uri = item?.uri || '';
-  const name = uri.includes('/app.bsky.feed.generator/')
-    ? 'Feed'
-    : uri.includes('/app.bsky.graph.starterpack/')
-      ? 'Starter pack'
-      : 'List';
+  const name = uri.includes('/app.libresky.server.community/')
+    ? 'Community'
+    : uri.includes('/app.bsky.feed.generator/')
+      ? 'Feed'
+      : uri.includes('/app.bsky.graph.starterpack/')
+        ? 'Starter pack'
+        : 'List';
   return { uri, cid: item?.cid || '', displayName: name, name };
 }
 
@@ -5653,6 +5858,8 @@ function openTune(kind, feedId) {
       bookmarks: 'Bookmarks',
       feeds: 'Feeds',
       lists: 'Lists',
+      communities: 'Communities',
+      community: 'Community',
       packs: 'Starter packs',
       downloads: 'Downloads',
       support: verifyStatus().label,
@@ -9490,6 +9697,7 @@ function fallbackBack() {
   if (a === 'profile' && b && c) return `#/profile/${encodeURIComponent(b)}`;
   if (a === 'feed' && b) return '#/feeds';
   if (a === 'list' && b) return '#/lists';
+  if (a === 'community' && b) return '#/communities';
   if (a === 'pack' && b) return '#/packs';
   return '#/';
 }
@@ -9702,6 +9910,8 @@ function route(options = {}) {
   if (a === 'feed' && b) return showCustomFeed(b);
   if (a === 'lists') return showLists();
   if (a === 'list' && b) return showList(b);
+  if (a === 'communities') return showCommunities();
+  if (a === 'community' && b) return showCommunity(b);
   if (a === 'packs') return showPacks();
   if (a === 'pack' && b) return showPack(b);
   if (a === 'downloads') return showDownloads();
@@ -11114,6 +11324,7 @@ function toggleMenu(anchor, items) {
 }
 
 const MORE_LINKS = [
+  { id: 'go-communities', label: 'Communities' },
   { id: 'go-lists', label: 'Lists' },
   { id: 'go-feeds', label: 'Feeds' },
   { id: 'go-packs', label: 'Starter packs' },
@@ -13242,6 +13453,81 @@ async function handleChromeAct(act, event) {
     openManage({ mode: 'list-new', title: 'New list', purpose: 'app.bsky.graph.defs#curatelist' });
     return true;
   }
+  if (act === 'community-new') {
+    event.preventDefault();
+    if (!signedIn()) return requireSignIn(), true;
+    openCommunityForm(null);
+    return true;
+  }
+  if (act === 'community-edit') {
+    event.preventDefault();
+    if (!signedIn()) return requireSignIn(), true;
+    openCommunityForm(communityOpen);
+    return true;
+  }
+  if (act === 'community-join' || act === 'community-leave') {
+    event.preventDefault();
+    if (!signedIn()) return requireSignIn(), true;
+    const id = button?.dataset.id || parseHash()[1];
+    if (!id) return true;
+    try {
+      await api.communityPost({ op: act === 'community-join' ? 'join' : 'leave', id });
+      toast(act === 'community-join' ? 'Joined' : 'Left');
+      route();
+    } catch (error) { showError(error.message); }
+    return true;
+  }
+  if (act === 'community-delete') {
+    event.preventDefault();
+    if (!signedIn()) return requireSignIn(), true;
+    const name = button?.dataset.name || 'this community';
+    if (!window.confirm(`Delete ${name}? The posts stay on Bluesky. The community itself is removed.`)) return true;
+    try {
+      await api.communityPost({ op: 'delete', id: button?.dataset.id || '' });
+      toast('Community deleted');
+      location.hash = '#/communities';
+    } catch (error) { showError(error.message); }
+    return true;
+  }
+  if (act === 'community-remove') {
+    event.preventDefault();
+    if (!signedIn()) return requireSignIn(), true;
+    try {
+      await api.communityPost({ op: 'remove', id: button?.dataset.id || '', did: button?.dataset.did || '' });
+      toast('Removed');
+      route();
+    } catch (error) { showError(error.message); }
+    return true;
+  }
+  if (act === 'community-share') {
+    event.preventDefault();
+    const link = communityLink(button?.dataset.id || parseHash()[1] || '');
+    try {
+      await navigator.clipboard.writeText(link);
+      toast('Link copied');
+    } catch {
+      showError('Could not copy the link.');
+    }
+    return true;
+  }
+  if (act === 'community-pin') {
+    event.preventDefault();
+    if (!signedIn()) return requireSignIn(), true;
+    const view = communityOpen;
+    if (!view?.uri || !view?.cid) {
+      toast('That community has no id yet.');
+      return true;
+    }
+    pinFeatured({ uri: view.uri, cid: view.cid, displayName: view.title, name: view.title });
+    return true;
+  }
+  if (act === 'community-post') {
+    event.preventDefault();
+    if (!signedIn()) return requireSignIn(), true;
+    const tag = button?.dataset.tag || communityOpen?.hashtag || '';
+    if (tag) openComposer({ text: `#${tag} ` });
+    return true;
+  }
   if (act === 'list-edit' || act === 'feed-edit') {
     event.preventDefault();
     if (!signedIn()) return requireSignIn(), true;
@@ -14498,6 +14784,7 @@ async function onMenu(event) {
     else location.hash = next;
     return;
   }
+  if (id === 'go-communities') return void (location.hash = '#/communities');
   if (id === 'go-lists') return void (location.hash = '#/lists');
   if (id === 'go-feeds') return void (location.hash = '#/feeds');
   if (id === 'go-packs') return void (location.hash = '#/packs');
@@ -16558,6 +16845,23 @@ function bind() {
       event.preventDefault();
       newChat();
     }
+    if (event.target.id === 'community-find') {
+      event.preventDefault();
+      paintCommunityRows($('community-q')?.value || '');
+    }
+    if (event.target.id === 'community-add') {
+      event.preventDefault();
+      const input = $('community-add-handle');
+      const handle = input?.value.trim().replace(/^@/, '');
+      const id = event.target.dataset.id || parseHash()[1];
+      const role = $('community-add-role')?.value || 'member';
+      if (!handle || !id) return;
+      input.disabled = true;
+      api.communityPost({ op: 'add', id, handle, role }).then(() => {
+        toast(`Added @${handle}`);
+        route();
+      }).catch((error) => showError(error.message)).finally(() => { if (input.isConnected) input.disabled = false; });
+    }
     if (event.target.id === 'list-add') {
       event.preventDefault();
       const input = $('list-add-handle');
@@ -16664,6 +16968,10 @@ function bind() {
     shiftEnterSends(event);
   });
   $('view').addEventListener('input', (event) => {
+    if (event.target.id === 'community-q') {
+      paintCommunityRows(event.target.value);
+      return;
+    }
     if (event.target.id === 'cleanup-find') {
       followCleanup.filters.q = event.target.value;
       followCleanup.shown = 200;
@@ -16747,6 +17055,8 @@ function bind() {
   }, true);
   $('manage-form').addEventListener('submit', saveManage);
   $('manage-cancel').addEventListener('click', () => $('manage').close());
+  $('community-manage')?.addEventListener('submit', saveCommunityForm);
+  $('community-cancel')?.addEventListener('click', () => $('community-form')?.close());
   $('group-form')?.addEventListener('submit', saveGroup);
   $('group-cancel')?.addEventListener('click', () => $('group').close());
   $('live-form')?.addEventListener('submit', saveLive);

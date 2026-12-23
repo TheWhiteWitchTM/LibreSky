@@ -75,7 +75,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/app.css?v=20261222c">
+  <link rel="stylesheet" href="./css/app.css?v=20261223a">
   <script>
     (function () {
       if (location.hostname === 'localhost') {
@@ -439,6 +439,38 @@
     </form>
   </dialog>
 
+  <dialog id="community-form">
+    <form id="community-manage">
+      <div class="compose-bar">
+        <button type="button" class="text-btn" id="community-cancel">Cancel</button>
+        <button type="submit" class="primary small" id="community-save">Save</button>
+      </div>
+      <h2 id="community-form-title">New community</h2>
+      <label>Title
+        <input id="community-title" maxlength="64" required autocomplete="off">
+      </label>
+      <label>Hashtag
+        <input id="community-tag" maxlength="30" required autocomplete="off" spellcheck="false" placeholder="nightmarket">
+      </label>
+      <label>Description
+        <textarea id="community-desc" maxlength="300" rows="4"></textarea>
+      </label>
+      <label>Logo
+        <input id="community-logo" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+      </label>
+      <p class="dim">PNG, JPEG, WebP, or GIF. Under 350 KB.</p>
+      <label>Who can join
+        <select id="community-join">
+          <option value="open">Anyone can join</option>
+          <option value="invite">Managers add people</option>
+        </select>
+      </label>
+      <label id="community-clear-label" hidden>
+        <input id="community-clear" type="checkbox"> Remove the current logo
+      </label>
+    </form>
+  </dialog>
+
   <dialog id="profile-edit">
     <form id="profile-form">
       <div class="compose-bar">
@@ -559,7 +591,7 @@
         <li><a href="https://github.com/TheWhiteWitchTM/LibreSky" target="_blank" rel="noopener noreferrer">LibreSky on GitHub</a></li>
         <li><a href="https://github.com/TheWhiteWitchTM/LibreSky/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT license</a></li>
       </ul>
-      <p class="about-copy">LibreSky is a Bluesky client for the browser. Home, search, notifications, chat, bookmarks, feeds, lists, and starter packs come from your Bluesky account. Mira builds it.</p>
+      <p class="about-copy">LibreSky is a Bluesky client for the browser. Home, search, notifications, chat, bookmarks, feeds, lists, and starter packs come from your Bluesky account. Communities are kept on the LibreSky server. Mira builds it.</p>
       <p class="about-name">Mira</p>
       <p class="about-role">Builds LibreSky</p>
       <p class="about-kicker">Contact</p>
@@ -585,7 +617,7 @@ An AI account you save follows the Bluesky account you are signed in to.</p>
       <h3>Home</h3>
       <p>Following is people you follow. Discover is what is happening. Scroll the row for lists and feeds you add. Arrows show when there is more off to the side. The … on that row opens Edit tabs. Remove takes a list or a saved feed off the row. Page config sets the detail. Posts is the default, so a reply shows the post it answers. Full adds pictures and video. Brief is only the line.</p>
       <h3>Profile</h3>
-      <p>Posts, Replies, Reposts, Media, and Likes use that same row as Home. Choosing one leaves the page where it is. Reposts shows what that account reposted. Media is a gallery. The arrow on Media chooses Images or Videos. Download on a video saves the file. Download on a picture opens the full image so you can save it. Click the picture to open the post. Highlights and Articles sit on that row when the profile has them. Your own Articles tab stays. Feeds, lists, and starter packs you attach sit on that row, and Remove takes one off. The … there is the menu for that profile. Edit profile puts the camera on the banner and on the avatar. Website and the social icons are on that same screen.</p>
+      <p>Posts, Replies, Reposts, Media, and Likes use that same row as Home. Choosing one leaves the page where it is. Reposts shows what that account reposted. Media is a gallery. The arrow on Media chooses Images or Videos. Download on a video saves the file. Download on a picture opens the full image so you can save it. Click the picture to open the post. Highlights and Articles sit on that row when the profile has them. Your own Articles tab stays. Feeds, lists, starter packs, and communities you attach sit on that row, and Remove takes one off. The … there is the menu for that profile. Edit profile puts the camera on the banner and on the avatar. Website and the social icons are on that same screen.</p>
       <h3>Search</h3>
       <p>The row under the search box holds For you, Ukraine, the topics you keep, and searches you add. Scroll, and the search box leaves. The row stays. Ukraine shows posts about Ukraine, in English and in Ukrainian. It does not add Latest or Top. Those sit in page config, with the other search settings, for every tab. SociallyDead is on that row with a folder, and opens the directory in a new tab. The … on that row opens Edit tabs. For you stays. Remove takes any of those off the row, and Add puts one back. Add a search term, and give it a name if you want one. Move, then Save, to change the order.</p>
       <h3>Writing</h3>
@@ -608,12 +640,15 @@ An AI account you save follows the Bluesky account you are signed in to.</p>
       <p>The lock on the left of the box opens a direct session. It starts as an open lock. Click it and it closes. The other person locks theirs too. Once the session is locked, that same control sends a photo or a file, and the session stays open for the next one. Click the lock again while it is still waiting, or Unlock, to stop. Both people need LibreSky open. Bluesky chat does not store the file. The browsers try a direct path, public STUN servers on the usual ports and on 80 and 443, then public TURN relays on 80 and 443, including a TLS path. A strict network can still block it.</p>
       <h3>Calls</h3>
       <p>Voice and video start from a profile or the Calls page. Both people need LibreSky open. Mute and the camera stay on your side. The time shows once the call connects. Hang up ends it.</p>
+      <h3>Communities</h3>
+      <p>Communities are in More, beside Lists. The LibreSky server keeps them. A community has a hashtag, a logo, a title, and a description. The account that creates it is the manager. That person can add other managers and members. Anyone can join, or managers can be the only ones who add people. Share copies the link. Add to profile puts the community on your profile row, the same way a list sits there. The page shows posts from members that use the hashtag.</p>
       <h3>Games</h3>
-      <p>Games sits under Calls. Chess, checkers, Reversi, fox and hounds, and breakthrough share one marble board. Play a simple AI, or push an invite to someone who is Available in your chats or calls. The game opens in a dialog, and Full screen fills the window. Black pieces are solid black with a white border. White pieces are solid white with a black border. The light squares are white marble, quiet but still easy to see. A move, a capture, and the end of the game play a short sound, and that sound follows the chat sound setting. An invite travels in the chat, the same way a call does, and the other person can accept or decline. Pong, Snakes, Hockey, and Table soccer are on that page too. In Table soccer, left and right pick the line, and up and down slide it. Play the computer, or one other person. First to five.</p>
+      <p>Games sits under Calls and opens on Mancala. Sow the seeds. The last seed in your store gives another turn. The last seed in an empty pit of yours takes the seeds across from it. The higher store wins. Chess, checkers, Reversi, fox and hounds, breakthrough, Connect Four, and Five in a row share the same page. Play a simple AI, or push an invite to someone who is Available in your chats or calls. Connect Four and Five in a row can be pushed that way too. The game opens in a dialog, and Full screen fills the window. Black pieces are solid black with a white border. White pieces are solid white with a black border. The light squares are white marble, quiet but still easy to see. A move, a capture, and the end of the game play a short sound, and that sound follows the chat sound setting. An invite travels in the chat, the same way a call does, and the other person can accept or decline. Pong, Snakes, Hockey, and Table soccer are on that page too. In Table soccer, left and right pick the line, and up and down slide it. Play the computer, or one other person. First to five.</p>
       <h3>Follows</h3>
       <p>Open Settings and choose Follows to decide whether a new follow rings the bell or plays a sound. Those follows still show on the notifications page. That setting also follows people back and cleans up accounts you followed. Auto follow back can skip accounts that look like spam. Cleanup shows why an account looks off, can unfollow the likely spam, and can follow that batch again.</p>
       <h3>Also here</h3>
       <ul class="about-links">
+        <li><a href="#/communities">Communities</a></li>
         <li><a href="#/lists">Lists</a></li>
         <li><a href="#/feeds">Feeds</a></li>
         <li><a href="#/packs">Starter packs</a></li>
@@ -660,6 +695,7 @@ An AI account you save follows the Bluesky account you are signed in to.</p>
         <p>If you sign in with an app password, that session stays in this browser’s local storage as libresky.passwordSession until you sign out. Opening the app password list with your account password keeps that server session in this tab only, and it is dropped when you sign out. The session cannot follow you: an app password is shown once and is not a vault, and an OAuth sign-in is tied to this browser. Home feed choices, thread order, and muted words are saved with Bluesky’s private preferences, so the official app can use the feed and thread choices and the muted words. Muted words also have a copy in this browser as libresky.mutedWords. Sounds, volumes, read-aloud, search settings, saved searches, languages, theme, text size, screen reader layout, and recent emoji are saved on your account in an app.libresky.settings record, and a copy stays in this browser so the app can open before the network answers.</p>
         <p>While LibreSky is open it writes a public last-seen record, app.libresky.actor.presence, on the account. Other LibreSky windows read it to show Available, Away, or Uses LibreSky. The time itself is not shown. An account with no record shows as Not on LibreSky.</p>
         <p>Opening LibreSky while signed in, and signing in, sends the account DID and handle to libresky-server.sociallydead.me so that server can count who uses the client. While the app is open, that same check-in is sent again when Available or Away is updated. The password and the session stay in this browser.</p>
+        <p>A community’s title, description, hashtag, logo, managers, and members are stored on the LibreSky server account. The posts stay on Bluesky.</p>
         <p>Posts, chats, profiles, lists, feeds, and starter packs are loaded from Bluesky. A voice or video call, and a direct session, send the connection details in the chat. When the account server allows it, LibreSky also stores them in a short-lived record on your account and deletes that record when the session ends. The same call, and a Pong, Snakes, Hockey, or Table soccer room, can also send those connection details to libresky-server.sociallydead.me so the browsers can find each other. A ring is stored with the room for a few minutes so the other LibreSky rings when the chat line is late. That server keeps the room only while it is in use, then removes it. It does not keep the audio, the video, or the game picture. The audio, video, and file go between the browsers. If the direct path is blocked, a public TURN relay can forward the encrypted packets. The relay cannot read them.</p>
         <p>An unsent post draft (libresky.draft), words you finish with Tab (libresky.words), and account AI keys (libresky.ai) are saved on your account as private preferences, with a copy for the signed-in account in this browser. Private preferences travel with the login. They are not public posts. Local AI (libresky.localAi) stays in this browser, on this computer. A key is sent only to the provider you choose, and only when you ask with @ai, @si, the AI page, Check, Rewrite in the post box, or AI Assist on a post. Debug keeps those replies and errors in this tab. It does not keep the key.</p>
         <p>This site uses Google Analytics (G-13S6Z9KCX9) to count visits. Contact: <a href="mailto:thewhitewitchtm@sociallydead.me">thewhitewitchtm@sociallydead.me</a>.</p>
@@ -847,6 +883,6 @@ An AI account you save follows the Bluesky account you are signed in to.</p>
       if (note && message && message !== 'Script error.') note.textContent = message;
     });
   </script>
-  <script type="module" src="./js/app.js?v=20261222c" onerror="var boot=document.getElementById('boot'); if(boot){ var note=boot.querySelector('p'); if(note) note.textContent='LibreSky could not load. Reload the page.'; }"></script>
+  <script type="module" src="./js/app.js?v=20261223a" onerror="var boot=document.getElementById('boot'); if(boot){ var note=boot.querySelector('p'); if(note) note.textContent='LibreSky could not load. Reload the page.'; }"></script>
 </body>
 </html>

@@ -48,6 +48,7 @@ const SAMPLES = {
   break: ['e2e3', 'd7d6', 'e3e4', 'd6d5'],
   five: ['d4', 'e4', 'd5', 'e5', 'd6'],
   four: ['d', 'd', 'c', 'e', 'b'],
+  mancala: ['2', '0'],
 };
 const REASON = {
   checkmate: 'Checkmate',
@@ -63,6 +64,7 @@ const REASON = {
   full: 'The board is full',
   five: 'Five in a row',
   four: 'Four in a row',
+  seeds: 'Seeds',
 };
 
 export const GAMES = [
@@ -73,6 +75,7 @@ export const GAMES = [
   { id: 'break', name: 'Breakthrough', blurb: 'Race a pawn to the far rank. Capture on the diagonal.', sides: [['w', 'White'], ['b', 'Black']] },
   { id: 'four', name: 'Connect Four', blurb: 'Drop a disc. Four in a line wins. Black starts.', sides: [['b', 'Black'], ['w', 'White']] },
   { id: 'five', name: 'Five in a row', blurb: 'Place a stone. Five in a line wins. Black starts.', sides: [['b', 'Black'], ['w', 'White']] },
+  { id: 'mancala', name: 'Mancala', blurb: 'Sow the seeds. The last seed in your store gives another turn. The higher store wins.', sides: [['s', 'South'], ['n', 'North']] },
 ];
 
 export function gameById(id) {
@@ -81,12 +84,13 @@ export function gameById(id) {
 
 export function opposite(game, side) {
   if (game === 'fox') return side === 'h' ? 'f' : 'h';
+  if (game === 'mancala') return side === 's' ? 'n' : 's';
   return side === 'w' ? 'b' : 'w';
 }
 
 export function flipped(game, you) {
   if (game === 'four') return false;
-  const bottom = { chess: 'w', checkers: 'w', reversi: 'b', fox: 'f', break: 'w', five: 'b' }[game] || 'w';
+  const bottom = { chess: 'w', checkers: 'w', reversi: 'b', fox: 'f', break: 'w', five: 'b', mancala: 's' }[game] || 'w';
   return you !== bottom;
 }
 
@@ -186,6 +190,12 @@ export function startGame(id) {
   }
   if (id === 'five') return baseState('five', board, 'b');
   if (id === 'four') return baseState('four', board, 'b');
+  if (id === 'mancala') {
+    const pits = Array(14).fill(4);
+    pits[6] = 0;
+    pits[13] = 0;
+    return baseState('mancala', pits, 's');
+  }
   for (let file = 0; file < 8; file += 1) {
     board[at(file, 6)] = 'P';
     board[at(file, 7)] = 'P';
@@ -909,6 +919,82 @@ function fourEdges(state) {
   return edges;
 }
 
+function mancalaSide(turn) {
+  return turn === 'n' ? 'n' : 's';
+}
+
+function mancalaPits(side) {
+  return side === 'n' ? [7, 8, 9, 10, 11, 12] : [0, 1, 2, 3, 4, 5];
+}
+
+function mancalaStore(side) {
+  return side === 'n' ? 13 : 6;
+}
+
+function mancalaPlay(board, pit, side) {
+  const next = board.slice();
+  let stones = next[pit] || 0;
+  if (!stones) return null;
+  next[pit] = 0;
+  let cursor = pit;
+  const skip = side === 'n' ? 6 : 13;
+  while (stones > 0) {
+    cursor = (cursor + 1) % 14;
+    if (cursor === skip) continue;
+    next[cursor] += 1;
+    stones -= 1;
+  }
+  const own = mancalaPits(side);
+  const store = mancalaStore(side);
+  let extra = cursor === store;
+  if (!extra && own.includes(cursor) && next[cursor] === 1) {
+    const across = 12 - cursor;
+    if (next[across] > 0) {
+      next[store] += next[across] + next[cursor];
+      next[cursor] = 0;
+      next[across] = 0;
+    }
+  }
+  const southEmpty = [0, 1, 2, 3, 4, 5].every((index) => next[index] === 0);
+  const northEmpty = [7, 8, 9, 10, 11, 12].every((index) => next[index] === 0);
+  if (southEmpty || northEmpty) {
+    [0, 1, 2, 3, 4, 5].forEach((index) => { next[6] += next[index]; next[index] = 0; });
+    [7, 8, 9, 10, 11, 12].forEach((index) => { next[13] += next[index]; next[index] = 0; });
+    extra = false;
+  }
+  return { board: next, extra, last: cursor };
+}
+
+function mancalaEdges(state) {
+  const side = mancalaSide(state.turn);
+  const other = side === 's' ? 'n' : 's';
+  return mancalaPits(side).filter((pit) => state.board[pit] > 0).map((pit) => {
+    const played = mancalaPlay(state.board, pit, side);
+    const mine = played.board[mancalaStore(side)];
+    const opp = played.board[mancalaStore(other)];
+    let rank = (mine - opp) * 10;
+    if (played.extra) rank += 8;
+    if (mine + opp >= 48) {
+      if (mine > opp) rank += 10000;
+      else if (mine < opp) rank -= 10000;
+    }
+    return {
+      move: String(pit),
+      path: [pit],
+      rank,
+      child: {
+        ...state,
+        board: played.board,
+        turn: played.extra ? side : other,
+        moves: state.moves.concat(String(pit)),
+        sans: state.sans.concat(String(pit)),
+        marks: [played.last],
+        note: played.extra ? 'again' : '',
+      },
+    };
+  });
+}
+
 function edgesFor(state) {
   if (!state) return [];
   if (state.id === 'chess') return chessEdges(state);
@@ -917,6 +1003,7 @@ function edgesFor(state) {
   if (state.id === 'fox') return foxEdges(state);
   if (state.id === 'five') return fiveEdges(state);
   if (state.id === 'four') return fourEdges(state);
+  if (state.id === 'mancala') return mancalaEdges(state);
   if (state.id === 'break') return breakEdges(state);
   return [];
 }
@@ -1010,6 +1097,15 @@ export function resultOf(state) {
     if (filled >= FOUR_COLS * FOUR_ROWS) return { over: true, draw: true, reason: 'full' };
     return { over: false };
   }
+  if (state.id === 'mancala') {
+    const southEmpty = [0, 1, 2, 3, 4, 5].every((index) => !state.board[index]);
+    const northEmpty = [7, 8, 9, 10, 11, 12].every((index) => !state.board[index]);
+    if (!southEmpty && !northEmpty) return { over: false };
+    const south = state.board[6] || 0;
+    const north = state.board[13] || 0;
+    if (south === north) return { over: true, draw: true, reason: 'seeds' };
+    return { over: true, winner: south > north ? 's' : 'n', reason: 'seeds' };
+  }
   if (state.board.some((piece, index) => piece === 'P' && rankTop(index) === 0)) return { over: true, winner: 'w', reason: 'goal' };
   if (state.board.some((piece, index) => piece === 'p' && rankTop(index) === 7)) return { over: true, winner: 'b', reason: 'goal' };
   if (breakEdges(state).length) return { over: false };
@@ -1086,6 +1182,14 @@ function evaluate(state) {
     const score = fourScore(state.board, 'b') - fourScore(state.board, 'w');
     return state.turn === 'b' ? score : -score;
   }
+  if (state.id === 'mancala') {
+    const side = mancalaSide(state.turn);
+    const other = side === 's' ? 'n' : 's';
+    const store = (state.board[mancalaStore(side)] || 0) - (state.board[mancalaStore(other)] || 0);
+    const mine = mancalaPits(side).reduce((sum, index) => sum + (state.board[index] || 0), 0);
+    const opp = mancalaPits(other).reduce((sum, index) => sum + (state.board[index] || 0), 0);
+    return store * 10 + mine - opp;
+  }
   if (state.id === 'fox') {
     const fox = state.board.indexOf('f');
     if (fox < 0) return state.turn === 'h' ? 800 : -800;
@@ -1154,8 +1258,8 @@ export function chooseMove(state) {
     const picks = (book || []).filter((move) => edges.some((edge) => edge.move === move));
     if (picks.length) return picks[Math.floor(Math.random() * picks.length)];
   }
-  const caps = { chess: 3, checkers: 6, reversi: 4, fox: 8, break: 4, five: 2, four: 5 };
-  const budgetCap = state.id === 'chess' ? 25000 : state.id === 'four' ? 30000 : 60000;
+  const caps = { chess: 3, checkers: 6, reversi: 4, fox: 8, break: 4, five: 2, four: 5, mancala: 5 };
+  const budgetCap = state.id === 'chess' || state.id === 'mancala' ? 25000 : state.id === 'four' ? 30000 : 60000;
   const deadline = clock() + (state.id === 'chess' ? 380 : 260);
   let best = edges[0].move;
   const max = caps[state.id] || 3;
@@ -1292,6 +1396,7 @@ export function describe(state, ctx = {}) {
   if (ctx.drawFrom === 'them') return { over: false, line: `${opponent} offers a draw.` };
   if (ctx.drawFrom === 'you') return { over: false, line: 'Draw offered.' };
   if (state.note === 'pass' && state.turn === ctx.you) return { over: false, line: 'Your move. They had no move.' };
+  if (state.note === 'again' && state.turn === ctx.you) return { over: false, line: 'Your move. Extra turn.' };
   if (state.turn === ctx.you) return { over: false, line: 'Your move' };
   return { over: false, line: `${opponent} to move` };
 }
@@ -1433,7 +1538,44 @@ function fourBoardHtml(state, opts = {}) {
   return `<div class="marble${opts.quiet ? ' is-mini' : ''}"${opts.quiet ? ' aria-hidden="true"' : ` role="group" aria-label="${escapeHtml(name)} board"`}><div class="marble-frame"><div class="marble-grid four">${squares.join('')}</div></div></div>`;
 }
 
+function mancalaBoardHtml(state, opts = {}) {
+  const flip = Boolean(opts.flip);
+  const interactive = Boolean(opts.interactive);
+  const targets = new Set(opts.targets || []);
+  const marks = new Set(state?.marks || []);
+  const layout = flip
+    ? { left: 6, right: 13, top: [5, 4, 3, 2, 1, 0], bottom: [7, 8, 9, 10, 11, 12] }
+    : { left: 13, right: 6, top: [12, 11, 10, 9, 8, 7], bottom: [0, 1, 2, 3, 4, 5] };
+  const cell = (index, column, row, store) => {
+    const count = state.board[index] || 0;
+    const light = !store && index % 2 === 0;
+    const classes = ['sq', light ? 'light' : 'dark'];
+    if (store) classes.push('store');
+    if (marks.has(index)) classes.push('mark');
+    if (targets.has(index)) classes.push('target');
+    const label = store ? `Store, ${count} seeds` : `Pit, ${count} seeds`;
+    const seeds = `<span class="seeds">${count}</span>`;
+    const dot = targets.has(index) ? '<i class="dot"></i>' : '';
+    const style = store
+      ? `style="grid-column:${column};grid-row:1 / span 2;"`
+      : `style="grid-column:${column};grid-row:${row};"`;
+    if (interactive && targets.has(index)) {
+      return `<button type="button" class="${classes.join(' ')}" data-act="game-sq" data-sq="${index}" aria-label="${escapeHtml(label)}" ${style}>${seeds}${dot}</button>`;
+    }
+    return `<div class="${classes.join(' ')}" ${style} aria-label="${escapeHtml(label)}">${seeds}</div>`;
+  };
+  const squares = [
+    cell(layout.left, 1, 1, true),
+    ...layout.top.map((index, place) => cell(index, place + 2, 1, false)),
+    cell(layout.right, 8, 1, true),
+    ...layout.bottom.map((index, place) => cell(index, place + 2, 2, false)),
+  ];
+  const name = gameById('mancala').name;
+  return `<div class="marble${opts.quiet ? ' is-mini' : ''}"${opts.quiet ? ' aria-hidden="true"' : ` role="group" aria-label="${escapeHtml(name)} board"`}><div class="marble-frame"><div class="marble-grid mancala">${squares.join('')}</div></div></div>`;
+}
+
 export function boardHtml(state, opts = {}) {
+  if (state?.id === 'mancala') return mancalaBoardHtml(state, opts);
   if (state?.id === 'four') return fourBoardHtml(state, opts);
   const flip = Boolean(opts.flip);
   const interactive = Boolean(opts.interactive);
@@ -1530,8 +1672,8 @@ function gameCard(game) {
 }
 
 export function gamesPageHtml() {
-  const lead = GAMES.filter((game) => game.id === 'four').map(gameCard).join('');
-  const cards = GAMES.filter((game) => game.id !== 'four' && game.id !== 'five').map(gameCard).join('');
+  const lead = GAMES.filter((game) => game.id === 'mancala').map(gameCard).join('');
+  const cards = GAMES.filter((game) => game.id !== 'mancala' && game.id !== 'five').map(gameCard).join('');
   const strategy = GAMES.filter((game) => game.id === 'five').map(gameCard).join('');
   return `<div class="games-page"><div id="game-invites"></div><header class="games-lead"><h2>Games</h2><p>A marble board. Play a simple AI, or push an invite to someone who is available in your chats or calls.</p></header><div class="game-grid">${lead}${cards}${arcadeCardsHtml()}${strategy}</div>${arcadeJoinHtml()}</div>`;
 }

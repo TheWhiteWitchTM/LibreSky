@@ -53,12 +53,14 @@ You can browse before you sign in, or sign in with an app password. This browser
 | Home | Following, Discover, and the lists and feeds you pin on that row |
 | Search | Trending topics first, then people, posts, and feeds |
 | Sidebar | Notifications, chat, bookmarks, your profile, calls, and AI Assist |
-| More | Feeds, lists, starter packs, settings, About, Privacy, and Terms |
+| More | Communities, feeds, lists, starter packs, settings, About, Privacy, and Terms |
 | Menu | Help, Config, About, downloads, and support |
 
 Posts come from your Bluesky account. The whole client is this site.
 
 Open a profile and the tabs follow what that account published. Highlights and Articles show on the row when the account has them. Social links sit under the name as a short toolbar. LibreSky writes those with its own lexicons, in the account’s public records, so another LibreSky window can read them. The same records carry a last seen. A profile, a chat, a voice or video call, and a game show Available when that person has LibreSky open. A post does not.
+
+Communities are in More. The LibreSky server keeps the hashtag, the logo, the title, the description, the managers, and the members. The person who creates a community is the manager and can add other managers and members. Share copies the link. Add to profile puts it on that account’s tab row. Games opens on Mancala. Sow the seeds, or play Connect Four, Five in a row, chess, and the rest. Play the computer, or one other person.
 
 ## Write it
 

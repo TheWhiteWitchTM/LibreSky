@@ -436,6 +436,7 @@ function recordNode(node) {
 export function collectionKind(record) {
   const type = String(record?.$type || '');
   const uri = String(record?.uri || '');
+  if (uri.includes('/app.libresky.server.community/')) return 'community';
   if (type.includes('starterPack') || uri.includes('/app.bsky.graph.starterpack/')) return 'pack';
   if (type.includes('generatorView') || uri.includes('/app.bsky.feed.generator/')) return 'feed';
   if (type.includes('labelerView') || uri.includes('/app.bsky.labeler.service/')) return 'labeler';
@@ -444,6 +445,7 @@ export function collectionKind(record) {
 }
 
 function collectionLabel(kind, record) {
+  if (kind === 'community') return 'Community';
   if (kind === 'feed') return 'Feed';
   if (kind === 'pack') return 'Starter pack';
   if (kind === 'labeler') return 'Labeler';
@@ -460,26 +462,31 @@ export function collectionCardHtml(record, options = {}) {
   const inner = record.record && record.record.text == null ? record.record : null;
   const name = kind === 'pack'
     ? (inner?.name || record.name || 'Starter pack')
-    : kind === 'list'
-      ? (record.name || 'List')
-      : kind === 'labeler'
-        ? (creator.displayName || creator.handle || 'Labeler')
-        : (record.displayName || record.name || 'Feed');
+    : kind === 'community'
+      ? (record.title || record.displayName || record.name || 'Community')
+      : kind === 'list'
+        ? (record.name || 'List')
+        : kind === 'labeler'
+          ? (creator.displayName || creator.handle || 'Labeler')
+          : (record.displayName || record.name || 'Feed');
   const description = String(record.description || inner?.description || '').replace(/\s+/g, ' ').trim();
   const handle = creator.handle ? `@${creator.handle}` : '';
   const bits = [collectionLabel(kind, record), handle];
   const people = record.listItemCount ?? record.list?.listItemCount;
   if ((kind === 'list' || kind === 'pack') && people != null) bits.push(`${fullCount(people)} people`);
+  if (kind === 'community' && record.members != null) bits.push(`${fullCount(record.members)} people`);
   if (kind === 'feed' && record.likeCount) bits.push(`${fullCount(record.likeCount)} likes`);
   const href = kind === 'feed'
     ? `#/feed/${encodeURIComponent(record.uri)}`
-    : kind === 'list'
+    : kind === 'community'
+      ? `#/community/${encodeURIComponent(String(record.uri || '').split('/').pop() || '')}`
+      : kind === 'list'
       ? `#/list/${encodeURIComponent(record.uri)}`
       : kind === 'pack'
         ? `#/pack/${encodeURIComponent(record.uri)}`
         : profileHash(creator);
   const body = `<span class="collection-copy"><span class="domain">${escapeHtml(bits.filter(Boolean).join(' · '))}</span><strong>${escapeHtml(name)}</strong>${description ? `<span class="desc">${escapeHtml(description)}</span>` : ''}</span>`;
-  const face = avatar(record.avatar || creator.avatar, name);
+  const face = avatar(record.avatar || record.logo || creator.avatar, name);
   if (options.button) {
     return `<button type="button" class="collection" data-act="attach-pick" data-uri="${attr(record.uri)}" data-cid="${attr(record.cid || '')}">${face}${body}</button>`;
   }
@@ -1381,7 +1388,7 @@ function messagePreview(message) {
   if (type.endsWith('systemMessageView')) return systemMessageLine(message.data, () => '') || 'Group update';
   const gameLine = parseGameMessage(message.text);
   if (gameLine) {
-    const names = { chess: 'Chess', checkers: 'Checkers', reversi: 'Reversi', fox: 'Fox and hounds', break: 'Breakthrough', five: 'Five in a row', four: 'Connect Four' };
+    const names = { chess: 'Chess', checkers: 'Checkers', reversi: 'Reversi', fox: 'Fox and hounds', break: 'Breakthrough', five: 'Five in a row', four: 'Connect Four', mancala: 'Mancala' };
     const name = names[gameLine.game] || 'Game';
     if (gameLine.kind === 'invite') return `${name} invite`;
     return name;

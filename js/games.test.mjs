@@ -7,8 +7,10 @@ import {
   chooseMove,
   gameLine,
   gamesPageHtml,
+  flipped,
   legalMoves,
   loadFen,
+  opposite,
   perft,
   replayGame,
   resultOf,
@@ -234,8 +236,45 @@ test('connect four drops, blocks a full column, and wins on a line', () => {
   assert.equal(html.split('data-sq="38"').length - 1, 6);
 });
 
+test('mancala sows into the store, captures across, and sweeps the end', () => {
+  const start = startGame('mancala');
+  assert.equal(start.turn, 's');
+  assert.equal(start.board[0], 4);
+  assert.equal(start.board[6], 0);
+  assert.equal(legalMoves(start).length, 6);
+  const extra = applyMove(start, '2');
+  assert.equal(extra.turn, 's');
+  assert.equal(extra.board[2], 0);
+  assert.equal(extra.board[6], 1);
+  assert.equal(extra.board[3], 5);
+  assert.equal(extra.board[5], 5);
+  const capture = startGame('mancala');
+  capture.board = [0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0];
+  const taken = applyMove(capture, '4');
+  assert.equal(taken.board[6], 3);
+  assert.equal(taken.board[5], 0);
+  assert.equal(taken.board[7], 0);
+  assert.equal(taken.turn, 'n');
+  const end = startGame('mancala');
+  end.board = [0, 0, 0, 0, 0, 1, 10, 2, 0, 0, 0, 0, 0, 3];
+  const done = applyMove(end, '5');
+  assert.equal(done.board[6], 11);
+  assert.equal(done.board[13], 5);
+  assert.equal(resultOf(done).winner, 's');
+  assert.equal(resultOf(done).reason, 'seeds');
+  assert.equal(opposite('mancala', 's'), 'n');
+  assert.equal(flipped('mancala', 's'), false);
+  assert.equal(flipped('mancala', 'n'), true);
+  const html = boardHtml(start, { flip: true, interactive: true, targets: [7] });
+  assert.match(html, /marble-grid mancala/);
+  assert.match(html, /data-sq="7"/);
+  assert.equal(parseGameMessage(gameLine('3k2j4h5g6f7ab', 'mancala', 'invite', 's')).game, 'mancala');
+  assert.equal(parseGameMessage(gameLine('3k2j4h5g6f7ab', 'four', 'move', 'd')).data, 'd');
+  assert.equal(parseGameMessage(gameLine('3k2j4h5g6f7ab', 'five', 'move', 'd4')).game, 'five');
+});
+
 test('each simple AI returns a legal move', () => {
-  ['chess', 'checkers', 'reversi', 'fox', 'break', 'five', 'four'].forEach((id) => {
+  ['chess', 'checkers', 'reversi', 'fox', 'break', 'five', 'four', 'mancala'].forEach((id) => {
     const state = startGame(id);
     const move = chooseMove(state);
     assert.ok(legalMoves(state).includes(move), `${id} ai played ${move}`);
@@ -261,10 +300,10 @@ test('a pushed invite replays for the other player', () => {
 
 test('the games page shows a sample board for every game', () => {
   const html = gamesPageHtml();
-  ['Chess', 'Checkers', 'Reversi', 'Fox and hounds', 'Breakthrough', 'Connect Four', 'Five in a row', 'Table soccer'].forEach((name) => {
+  ['Chess', 'Checkers', 'Reversi', 'Fox and hounds', 'Breakthrough', 'Connect Four', 'Five in a row', 'Mancala', 'Table soccer'].forEach((name) => {
     assert.ok(html.includes(name));
   });
-  assert.ok(html.indexOf('data-game="four"') < html.indexOf('data-game="chess"'));
+  assert.ok(html.indexOf('data-game="mancala"') < html.indexOf('data-game="chess"'));
   assert.ok(html.includes('Play AI'));
   assert.ok(html.includes('LibreSky player'));
   assert.ok(html.includes('marble'));
@@ -274,7 +313,7 @@ test('the games page shows a sample board for every game', () => {
   assert.ok(chess.includes('fill="#000000"'));
   assert.ok(chess.includes('stroke="#ffffff"'));
   assert.ok(chess.includes('width="64" height="64"'));
-  ['chess', 'checkers', 'reversi', 'fox', 'break', 'five', 'four'].forEach((id) => {
+  ['chess', 'checkers', 'reversi', 'fox', 'break', 'five', 'four', 'mancala'].forEach((id) => {
     const sample = sampleState(id);
     assert.ok(sample.moves.length > 0, `${id} sample did not play`);
     assert.ok(boardHtml(sample, { quiet: true }).includes('marble-frame'));

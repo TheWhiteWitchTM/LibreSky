@@ -1,4 +1,4 @@
-const CACHE = 'libresky-2026-12-22-follow';
+const CACHE = 'libresky-2026-12-23-communities';
 
 const SHELL = [
   './',
@@ -17,6 +17,7 @@ const SHELL = [
   './js/ice.js',
   './js/share.js',
   './js/api.js',
+  './js/community.js',
   './js/icons.js',
   './js/markdown.js',
   './js/render.js',

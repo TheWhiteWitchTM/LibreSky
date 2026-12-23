@@ -15,7 +15,8 @@ LibreSky is open source under the MIT license. Sign in with a Bluesky account. T
 - Notifications, bookmarks, and profiles
 - Profile highlights, articles, and a row of social links, stored as public account records
 - Available on a profile, in chat, and on a voice or video call when that person has LibreSky open
-- Feeds, lists, and starter packs
+- Feeds, lists, starter packs, and communities stored on the LibreSky server
+- Games, including Mancala, against the computer or one other person
 - Follow back and follow cleanup
 - Desktop apps for Linux, Windows, and Mac
 

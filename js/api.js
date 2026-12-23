@@ -43,8 +43,10 @@ const PUBLIC_ALT = 'https://api.bsky.app';
 export const CENSUS_URL = 'https://libresky-server.sociallydead.me/api/checkin';
 export const CERTS_URL = 'https://libresky-server.sociallydead.me/api/certs';
 export const PAY_URL = 'https://libresky-server.sociallydead.me/api/pay';
+export const COMMUNITY_URL = 'https://libresky-server.sociallydead.me/api/community';
 const PAY_AUD = 'did:web:libresky-server.sociallydead.me';
 const PAY_LXM = 'app.libresky.server.pay';
+const COMMUNITY_LXM = 'app.libresky.server.community';
 const CENSUS_WINDOW_MS = 15_000;
 const censusAt = new Map();
 export const WHATS_HOT = 'at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/whats-hot';
@@ -90,7 +92,7 @@ export async function loadCerts() {
  * The token the verification dialog sends. An app password uses its access token.
  * OAuth asks Bluesky for a short service token, because the access token is DPoP-bound.
  */
-export async function payAccessToken() {
+async function serviceAccessToken(lxm) {
   if (getPassword()?.accessJwt) {
     const ok = await ensurePasswordSession();
     if (!ok) return '';
@@ -101,7 +103,7 @@ export async function payAccessToken() {
     const exp = Math.floor(Date.now() / 1000) + 90;
     const data = await xrpc('com.atproto.server.getServiceAuth', {
       auth: 'required',
-      params: { aud: PAY_AUD, lxm: PAY_LXM, exp },
+      params: { aud: PAY_AUD, lxm, exp },
     });
     if (data?.token) return String(data.token);
   } catch {
@@ -113,6 +115,45 @@ export async function payAccessToken() {
   } catch {
     return '';
   }
+}
+
+export function payAccessToken() {
+  return serviceAccessToken(PAY_LXM);
+}
+
+async function communityFetch(method, body, query) {
+  const headers = { Accept: 'application/json' };
+  const token = await serviceAccessToken(COMMUNITY_LXM);
+  if (token) headers.Authorization = `Bearer ${token}`;
+  else if (method === 'POST') throw new Error('Sign in with LibreSky first.');
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const params = new URLSearchParams();
+  Object.entries(query || {}).forEach(([key, value]) => {
+    if (value != null && value !== '') params.set(key, String(value));
+  });
+  const suffix = params.toString() ? `?${params}` : '';
+  const res = await fetch(`${COMMUNITY_URL}${suffix}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    cache: 'no-store',
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.ok) throw new Error(data?.error || 'Could not load communities.');
+  return data;
+}
+
+/** Communities on the LibreSky server. A signed-out read still lists them. */
+export function communityList(q = '') {
+  return communityFetch('GET', undefined, q ? { q } : null);
+}
+
+export function communityGet(id) {
+  return communityFetch('GET', undefined, { id });
+}
+
+export function communityPost(body) {
+  return communityFetch('POST', body);
 }
 
 async function payFetch(path, options = {}) {
@@ -658,6 +699,23 @@ export async function getPosts(uris) {
 
 export function getProfile(actor, signal) {
   return xrpc('app.bsky.actor.getProfile', { params: { actor }, signal });
+}
+
+export async function getProfiles(actors, signal) {
+  const list = [...new Set((actors || []).map((actor) => String(actor || '')).filter(Boolean))];
+  if (!list.length) return { profiles: [] };
+  if (list.length <= 25) return xrpc('app.bsky.actor.getProfiles', { params: { actors: list }, signal });
+  const profiles = [];
+  const seen = new Set();
+  for (let index = 0; index < list.length; index += 25) {
+    const data = await xrpc('app.bsky.actor.getProfiles', { params: { actors: list.slice(index, index + 25) }, signal });
+    (data?.profiles || []).forEach((profile) => {
+      if (!profile?.did || seen.has(profile.did)) return;
+      seen.add(profile.did);
+      profiles.push(profile);
+    });
+  }
+  return { profiles };
 }
 
 export function getAuthorFeed(actor, filter, cursor, signal, limit = 30) {

@@ -1680,6 +1680,32 @@ a.person.request-entry { width: 100%; }
 .list-head { padding: 4px 16px 0; }
 .list-head h2 { margin: 12px 0 4px; font-size: 22px; font-weight: 800; letter-spacing: -0.03em; }
 .list-head .bio { margin: 0 0 8px; white-space: pre-wrap; }
+.community-hero {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 8px 16px 4px;
+}
+.community-hero h2 { margin: 8px 0 4px; font-size: 22px; font-weight: 800; letter-spacing: -0.03em; }
+.community-hero .bio { margin: 0 0 8px; white-space: pre-wrap; }
+.community-logo {
+  display: inline-grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 18px;
+  object-fit: cover;
+  overflow: hidden;
+  background: var(--blue);
+  color: var(--on-blue);
+  font-weight: 800;
+  flex: none;
+}
+.community-logo::before { content: attr(data-initial); font-size: 28px; }
+.community-logo.is-small { width: 42px; height: 42px; border-radius: 12px; }
+.community-logo.is-small::before { font-size: 16px; }
+.community-card { text-decoration: none; color: inherit; }
+.add-row select { flex: none; }
 .add-row { display: flex; gap: 8px; align-items: center; padding: 0 16px 12px; }
 .call-start {
   display: flex;
@@ -4868,6 +4894,27 @@ button.person[aria-pressed="true"] { background: color-mix(in srgb, var(--blue) 
   grid-template-columns: repeat(7, minmax(0, 1fr));
   grid-template-rows: repeat(6, minmax(0, 1fr));
 }
+.marble-grid.mancala {
+  aspect-ratio: 8 / 2.4;
+  grid-template-columns: 1.15fr repeat(6, minmax(0, 1fr)) 1.15fr;
+  grid-template-rows: 1fr 1fr;
+}
+.marble-grid.mancala .sq.store { grid-row: 1 / span 2; }
+.seeds {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
+}
+.sq.light .seeds { color: #1c2420; }
+.sq.dark .seeds { color: #f4f7f5; }
+.marble.is-mini .seeds { font-size: 0.72rem; }
 .sq {
   position: relative;
   display: block;
@@ -4955,6 +5002,8 @@ button.sq { cursor: pointer; }
 :root[data-theme="dark"] .sq.dark { background: rgba(0, 0, 0, 0.46); }
 :root[data-theme="dark"] .sq.light .coord,
 :root[data-theme="dark"] .sq.dark .coord { color: #d5e3db; }
+:root[data-theme="dark"] .sq.light .seeds,
+:root[data-theme="dark"] .sq.dark .seeds { color: #f4f7f5; }
 :root[data-theme="dark"] .marble-frame {
   background:
     linear-gradient(145deg, rgba(255, 255, 255, 0.08), transparent 34%),

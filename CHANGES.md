@@ -4,6 +4,12 @@ This is the record of the release candidate you can [open today](https://libresk
 
 Dates follow the days the work landed in the repository. The next pass is due after a random gap of three to five days. This file is the record. The app is the source of truth. A longer tour lives in the [README](README.md).
 
+## 23 December 2026
+
+- Communities live on the LibreSky server. A community has a hashtag, a logo, a title, and a description. The account that creates it is the manager. That person can add other managers and members. Anyone can join, or managers can be the only ones who add people. Share copies the link. Add to profile puts the community on the profile row, the same way a list sits there. The page shows posts from members that use the hashtag.
+- Games adds Mancala. Sow the seeds. The last seed in your store gives another turn. The last seed in an empty pit of yours takes the seeds across from it. The higher store wins. Play the computer, or one other person. It opens Games.
+- Connect Four and Five in a row can be pushed to another player. The invite is read again.
+
 ## 22 December 2026
 
 - A like, repost, or bookmark from Notifications stays on the post. Refreshing that list keeps the heart, the repost, and the bookmark.
