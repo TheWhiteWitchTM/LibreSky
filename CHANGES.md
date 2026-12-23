@@ -6,6 +6,9 @@ Dates follow the days the work landed in the repository. The next pass is due af
 
 ## 23 December 2026
 
+- A name shows one check. Red is SociallyDead. Orange is a paid Supporter. Gold is Bluesky, scalloped for a trusted verifier. Green is a domain. Blue is another verifier. Green is also a paid Basic check, when none of the others apply.
+- The server lists its communities. A signed-in server login can create one, edit it, add or remove people, or delete it.
+- The server account quotes a verified person once an hour, with one of a hundred introductions. At 09:00 and 18:00 UTC it also posts LibreSky: the banner, the site, what the client does, and that it is free. There are twenty-five of those.
 - A link to LibreSky shows the banner on X and on Bluesky. The preview picture is the banner.
 - Games adds Lines of Action. Move in a straight line, as many squares as there are pieces on that line. You can jump your own pieces. Land on an opponent to take it. Connect every piece of yours. It opens Games.
 - Communities live on the LibreSky server. A community has a hashtag, a logo, a title, and a description. The account that creates it is the manager. That person can add other managers and members. Anyone can join, or managers can be the only ones who add people. Share copies the link. Add to profile puts the community on the profile row, the same way a list sits there. The page shows posts from members that use the hashtag.

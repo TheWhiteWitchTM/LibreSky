@@ -211,9 +211,7 @@ export function certOf(actor) {
 }
 
 /**
- * One status for the top check. The name can show several marks.
- * Red is a sociallydead.me handle, and it replaces the green domain check.
- * A paid Supporter check stays orange.
+ * One check. Red is SociallyDead. Orange is a paid Supporter.
  * Gold is Bluesky. Green is any other domain. Blue is another verifier.
  * Basic is green when none of those apply.
  */
@@ -226,7 +224,7 @@ export function verifyFace(actor) {
   const domain = !admin && domainVerified(actor);
   const others = otherVerifiers(actor);
   const cert = certLevel(actor);
-  if (admin) return { kind: 'admin', label: 'Admin', level: cert };
+  if (admin) return { kind: 'admin', label: 'SociallyDead', level: cert };
   if (cert === 5) return { kind: 'supporter', label: 'Supporter', level: 5 };
   if (bluesky) return { kind: 'official', label: trusted ? 'Trusted verifier' : 'Verified', level: cert };
   if (domain) return { kind: 'domain', label: 'Verified', level: cert };
@@ -244,33 +242,28 @@ function certLevel(actor) {
 }
 
 /**
- * Same checks as the LibreSky server list.
- * Gold is Bluesky, scalloped when that account is a trusted verifier.
- * Red is a sociallydead.me admin, and that red check replaces the green domain check.
- * Green is any other verified domain. Blue is any other verifier.
- * Basic is green. Supporter is orange.
+ * One check. The colour is the kind: red SociallyDead, orange Supporter,
+ * gold Bluesky, green domain, blue another verifier, green paid Basic.
+ * A trusted Bluesky verifier is scalloped. A second check is not drawn.
  */
 function verifiedMark(actor) {
-  if (!actor) return '';
-  const verification = actor.verification || {};
-  const trusted = verification.trustedVerifierStatus === 'valid';
-  const bluesky = trusted || verification.verifiedStatus === 'valid';
-  const admin = adminHandle(actor);
-  const domain = !admin && domainVerified(actor);
-  const others = otherVerifiers(actor);
-  const cert = certLevel(actor);
-  const parts = [];
-  if (bluesky) {
-    parts.push(checkMark(trusted ? 'Bluesky trusted verifier' : 'Verified by Bluesky', 'official', trusted));
+  const face = verifyFace(actor);
+  if (!face.kind) return '';
+  if (face.kind === 'admin') return checkMark('SociallyDead', 'admin');
+  if (face.kind === 'supporter') return checkMark('Supporter', 'supporter');
+  if (face.kind === 'official') {
+    const trusted = actor?.verification?.trustedVerifierStatus === 'valid';
+    return checkMark(trusted ? 'Bluesky trusted verifier' : 'Verified by Bluesky', 'official', trusted);
   }
-  if (admin) parts.push(checkMark('Admin', 'admin'));
-  if (domain) parts.push(checkMark('Domain verified', 'domain'));
-  if (others.length === 1) parts.push(checkMark(`Verified by ${others[0]}`, 'other'));
-  else if (others.length > 1) parts.push(checkMark(`Verified by ${others.join(', ')}`, 'other'));
-  if (cert === 5) parts.push(checkMark('Supporter', 'supporter'));
-  else if (cert === 1) parts.push(checkMark('Basic', 'basic'));
-  else if (cert >= 2 && cert <= 4) parts.push(checkMark(`Level ${cert}`, 'level'));
-  return parts.join('');
+  if (face.kind === 'domain') return checkMark('Domain verified', 'domain');
+  if (face.kind === 'other') {
+    const others = otherVerifiers(actor);
+    const label = others.length === 1 ? `Verified by ${others[0]}` : (others.length ? `Verified by ${others.join(', ')}` : 'Verified');
+    return checkMark(label, 'other');
+  }
+  if (face.level >= 2 && face.level <= 4) return checkMark(face.label, 'level');
+  if (face.kind === 'basic') return checkMark('Basic', 'basic');
+  return '';
 }
 
 function aiPostAction() {

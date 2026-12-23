@@ -1343,7 +1343,7 @@ assert.match(domainProfile, /class="verified domain"/);
 assert.doesNotMatch(domainProfile, /verified official/);
 assert.doesNotMatch(domainProfile, /verified admin/);
 const adminProfile = profileHtml({ handle: 'app.sociallydead.me', displayName: 'sociallydead.me', did: 'did:plc:test' });
-assert.match(adminProfile, /aria-label="Admin"/);
+assert.match(adminProfile, /aria-label="SociallyDead"/);
 assert.match(adminProfile, /class="verified admin"/);
 assert.doesNotMatch(adminProfile, /Domain verified/);
 assert.doesNotMatch(adminProfile, /verified official/);
@@ -1365,10 +1365,20 @@ const bothProfile = profileHtml({
   did: 'did:plc:both',
   verification: { verifiedStatus: 'valid', trustedVerifierStatus: 'valid', verifications: [{ issuer: 'did:plc:z72i7hdynmk6r22z27h6tvur', issuerDisplayName: 'Bluesky', isValid: true }] },
 });
-assert.match(bothProfile, /class="verified official seal"/);
-assert.match(bothProfile, /Bluesky trusted verifier/);
 assert.match(bothProfile, /class="verified admin"/);
+assert.match(bothProfile, /aria-label="SociallyDead"/);
+assert.equal((bothProfile.match(/class="verified /g) || []).length, 1);
+assert.doesNotMatch(bothProfile, /verified official/);
 assert.doesNotMatch(bothProfile, /Domain verified/);
+const stackedProfile = profileHtml({
+  handle: 'nytimes.com',
+  displayName: 'Times',
+  did: 'did:plc:stack',
+  verification: { verifiedStatus: 'valid', trustedVerifierStatus: 'none', verifications: [] },
+});
+assert.match(stackedProfile, /aria-label="Verified by Bluesky"/);
+assert.equal((stackedProfile.match(/class="verified /g) || []).length, 1);
+assert.doesNotMatch(stackedProfile, /Domain verified/);
 const otherProfile = profileHtml({
   handle: 'ada.bsky.social',
   displayName: 'Ada',
@@ -1435,7 +1445,7 @@ const adminNote = notificationsHtml([{
   indexedAt: '2026-10-20T00:00:00.000Z',
   isRead: true,
 }]);
-assert.match(adminNote, /aria-label="Admin"/);
+assert.match(adminNote, /aria-label="SociallyDead"/);
 assert.doesNotMatch(adminNote, /Domain verified/);
 assert.doesNotMatch(adminNote, /data-presence/);
 const miraPost = postHtml({
@@ -1462,9 +1472,9 @@ const miraPost = postHtml({
 });
 const miraQuote = miraPost.slice(miraPost.indexOf('class="quote'));
 assert.match(miraPost, /class="name-text">Mira</);
-assert.match(miraPost, /aria-label="Admin"/);
+assert.match(miraPost, /aria-label="SociallyDead"/);
 assert.doesNotMatch(miraPost, /data-presence/);
-assert.match(miraQuote, /aria-label="Admin"/);
+assert.match(miraQuote, /aria-label="SociallyDead"/);
 assert.match(miraQuote, /data-act="reply"/);
 assert.match(miraQuote, /data-act="repost"/);
 assert.match(miraQuote, /data-act="like"/);
