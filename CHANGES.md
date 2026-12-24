@@ -4,6 +4,11 @@ This is the record of the release candidate you can [open today](https://libresk
 
 Dates follow the days the work landed in the repository. The next pass is due after a random gap of three to five days. This file is the record. The app is the source of truth. A longer tour lives in the [README](README.md).
 
+## 24 December 2026
+
+- Sign in is a card, the way Bluesky’s is. The mark sits on top, then the name, Sign in, and Create an account. The picture stays behind the card.
+- Games adds Light cycles and Tanks. Light cycles leaves a wall, and the last rider wins. Tanks turn, drive, and fire, and a shot bounces. Play the computer, or one other person.
+
 ## 23 December 2026
 
 - A name shows one check. Red is SociallyDead. Orange is a paid Supporter. Gold is Bluesky, scalloped for a trusted verifier. Green is a domain. Blue is another verifier. Green is also a paid Basic check, when none of the others apply.

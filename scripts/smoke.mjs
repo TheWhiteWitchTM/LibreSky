@@ -1228,7 +1228,7 @@ for (const file of await walk(root)) {
 
 const index = await readFile(path.join(root, 'index.html'), 'utf8');
 assert.match(index, /Sign in with Bluesky/);
-assert.match(index, /Create a Bluesky account/);
+assert.match(index, /Create an account/);
 assert.match(index, /stay signed in/);
 assert.match(index, /js\/app\.js/);
 assert.match(index, /property="og:image"/);
@@ -1833,7 +1833,9 @@ assert.deepEqual(typoWords('Say teh', ['en'], 7), ['teh']);
 assert.deepEqual(typoWords('The weather is nice today', ['en'], null), []);
 assert.ok(typoWords('Say lang', ['en'], 8).length === 0);
 assert.match(richText('Say teh now', null, { links: false, breaks: false, typos: new Set(['teh']) }), /<span class="typo">teh<\/span>/);
-assert.match(index, /class="login-name">LibreSky/);
+assert.match(index, /class="login-mark"/);
+assert.match(index, /Hosting provider: Bluesky/);
+assert.match(index, /Username or email/);
 assert.match(index, /Browse without signing in/);
 assert.doesNotMatch(index, /id="login-tour"/);
 assert.doesNotMatch(appSource, /id="ai-inline"/);

@@ -17,6 +17,8 @@ export const ARCADE = [
   { id: 'snakes', name: 'Snakes', blurb: 'Two snakes, one piece of food. A wall or another snake ends that snake.' },
   { id: 'hockey', name: 'Hockey', blurb: 'Slide the mallet in your half. First to five goals.' },
   { id: 'soccer', name: 'Table soccer', blurb: 'Your rods reach both halves. Up and down slide the line. Space kicks. First to five.' },
+  { id: 'cycles', name: 'Light cycles', blurb: 'Two trails. A wall or a trail ends that ride. The last one moving wins.' },
+  { id: 'tanks', name: 'Tanks', blurb: 'Turn and drive. Space fires. Shots bounce off the walls. First to five.' },
 ];
 
 export function isArcade(id) {
@@ -756,12 +758,311 @@ function drawSoccer(state, ctx) {
   ctx.fill();
 }
 
+function cycleBlocked(state, x, y) {
+  if (x < 0 || y < 0 || x >= state.cols || y >= state.rows) return true;
+  return state.riders.some((rider) => rider.body.some((part) => part.x === x && part.y === y));
+}
+
+function cycleRoom(state, x, y) {
+  const seen = new Set([`${x},${y}`]);
+  const queue = [[x, y]];
+  let count = 0;
+  while (queue.length && count < 18) {
+    const [cx, cy] = queue.shift();
+    count += 1;
+    for (let dir = 0; dir < 4; dir += 1) {
+      const step = DIRS[dir];
+      const nx = cx + step.x;
+      const ny = cy + step.y;
+      const key = `${nx},${ny}`;
+      if (seen.has(key) || cycleBlocked(state, nx, ny)) continue;
+      seen.add(key);
+      queue.push([nx, ny]);
+    }
+  }
+  return count;
+}
+
+function cycleAi(state, index) {
+  const rider = state.riders?.[index];
+  if (!rider?.alive) return rider?.dir ?? 1;
+  const head = rider.body[0];
+  const other = state.riders[1 - index]?.body?.[0];
+  let best = rider.dir;
+  let bestScore = -1;
+  for (let dir = 0; dir < 4; dir += 1) {
+    if ((rider.dir + 2) % 4 === dir) continue;
+    const step = DIRS[dir];
+    const x = head.x + step.x;
+    const y = head.y + step.y;
+    if (cycleBlocked(state, x, y)) continue;
+    let room = cycleRoom(state, x, y);
+    if (other) {
+      const closing = Math.abs(x - other.x) + Math.abs(y - other.y);
+      if (closing < 5) room -= (5 - closing) * 8;
+    }
+    if (dir === rider.dir) room += 1;
+    if (room > bestScore) {
+      bestScore = room;
+      best = dir;
+    }
+  }
+  return best;
+}
+
+export function startCycles(seed = 1) {
+  return {
+    id: 'cycles',
+    cols: 21,
+    rows: 21,
+    w: 21 * 16,
+    h: 21 * 16,
+    seed: seed >>> 0,
+    riders: [
+      { body: [{ x: 4, y: 10 }], dir: 1, queued: 1, alive: true },
+      { body: [{ x: 16, y: 10 }], dir: 3, queued: 3, alive: true },
+    ],
+    over: false,
+    winner: '',
+    tick: 0,
+  };
+}
+
+export function stepCycles(state, { ai = false } = {}) {
+  if (!state || state.over) return state;
+  if (ai && state.riders[1]?.alive) queueDir(state.riders[1], cycleAi(state, 1));
+  const heads = state.riders.map((rider) => {
+    if (!rider.alive) return null;
+    rider.dir = rider.queued;
+    const step = DIRS[rider.dir] || DIRS[1];
+    return { x: rider.body[0].x + step.x, y: rider.body[0].y + step.y };
+  });
+  state.riders.forEach((rider, index) => {
+    if (!rider.alive) return;
+    const head = heads[index];
+    const wall = head.x < 0 || head.y < 0 || head.x >= state.cols || head.y >= state.rows;
+    const trail = state.riders.some((rival) => rival.body.some((part) => part.x === head.x && part.y === head.y));
+    const clash = heads.some((rival, rivalIndex) => rivalIndex !== index && rival && rival.x === head.x && rival.y === head.y);
+    if (wall || trail || clash) {
+      rider.alive = false;
+      return;
+    }
+    rider.body.unshift(head);
+  });
+  const living = state.riders.filter((rider) => rider.alive);
+  if (living.length <= 1) {
+    state.over = true;
+    if (!living.length) state.winner = 'draw';
+    else state.winner = state.riders[0].alive ? 'left' : 'right';
+  }
+  state.tick += 1;
+  return state;
+}
+
+const TANK = 12;
+const SHOT_R = 3;
+
+function tankWalls() {
+  return [
+    { x: 304, y: 0, w: 32, h: 130 },
+    { x: 304, y: 230, w: 32, h: 130 },
+  ];
+}
+
+function circleRect(x, y, r, rect) {
+  const cx = clamp(x, rect.x, rect.x + rect.w);
+  const cy = clamp(y, rect.y, rect.y + rect.h);
+  const dx = x - cx;
+  const dy = y - cy;
+  return dx * dx + dy * dy < r * r;
+}
+
+function tankHits(state, x, y, side) {
+  if (x < TANK || y < TANK || x > state.w - TANK || y > state.h - TANK) return true;
+  if ((state.walls || []).some((wall) => circleRect(x, y, TANK, wall))) return true;
+  const other = side === 'left' ? state.right : state.left;
+  return Boolean(other) && Math.hypot(other.x - x, other.y - y) < TANK * 2;
+}
+
+export function startTanks(seed = 1) {
+  return {
+    id: 'tanks',
+    w: PONG_W,
+    h: PONG_H,
+    walls: tankWalls(),
+    left: { x: 78, y: PONG_H / 2, a: 0 },
+    right: { x: PONG_W - 78, y: PONG_H / 2, a: Math.PI },
+    shots: [],
+    held: { left: { turn: 0, go: 0, fire: 0 }, right: { turn: 0, go: 0, fire: 0 } },
+    cool: { left: 0, right: 0 },
+    score: [0, 0],
+    over: false,
+    winner: '',
+    seed: seed >>> 0,
+    tick: 0,
+    ai: false,
+  };
+}
+
+export function queueTanks(state, side, kind, value) {
+  if (!state?.held || (side !== 'left' && side !== 'right')) return state;
+  const held = state.held[side];
+  if (!held) return state;
+  if (kind === 'turn') held.turn = value < 0 ? -1 : value > 0 ? 1 : 0;
+  if (kind === 'go') held.go = value > 0 ? 1 : 0;
+  if (kind === 'fire' && value) held.fire = 1;
+  return state;
+}
+
+function driveTank(state, side) {
+  const tank = state[side];
+  const held = state.held?.[side] || { turn: 0, go: 0, fire: 0 };
+  if (held.turn) tank.a += held.turn * 0.075;
+  if (held.go) {
+    const nx = tank.x + Math.cos(tank.a) * 2.3;
+    const ny = tank.y + Math.sin(tank.a) * 2.3;
+    if (!tankHits(state, nx, ny, side)) {
+      tank.x = nx;
+      tank.y = ny;
+    }
+  }
+  if (state.cool[side] > 0) state.cool[side] -= 1;
+  if (held.fire && state.cool[side] <= 0 && !(state.shots || []).some((shot) => shot.owner === side && shot.alive)) {
+    const nose = TANK + SHOT_R + 3;
+    state.shots.push({
+      x: tank.x + Math.cos(tank.a) * nose,
+      y: tank.y + Math.sin(tank.a) * nose,
+      vx: Math.cos(tank.a) * 6.4,
+      vy: Math.sin(tank.a) * 6.4,
+      owner: side,
+      alive: true,
+      life: 90,
+    });
+    state.cool[side] = 22;
+  }
+  held.fire = 0;
+}
+
+function shotHitsWall(state, x, y) {
+  if (x < SHOT_R + 1 || y < SHOT_R + 1 || x > state.w - SHOT_R - 1 || y > state.h - SHOT_R - 1) return true;
+  return (state.walls || []).some((wall) => circleRect(x, y, SHOT_R, wall));
+}
+
+function moveShot(state, shot) {
+  const nextX = shot.x + shot.vx;
+  if (shotHitsWall(state, nextX, shot.y)) shot.vx *= -1;
+  else shot.x = nextX;
+  const nextY = shot.y + shot.vy;
+  if (shotHitsWall(state, shot.x, nextY)) shot.vy *= -1;
+  else shot.y = nextY;
+  shot.life -= 1;
+  if (shot.life <= 0) shot.alive = false;
+}
+
+function scoreTank(state, scorer) {
+  state.score[scorer] += 1;
+  state.shots = [];
+  if (state.score[scorer] >= 5) {
+    state.over = true;
+    state.winner = scorer === 0 ? 'left' : 'right';
+    return;
+  }
+  state.left.x = 78;
+  state.left.y = state.h / 2;
+  state.left.a = 0;
+  state.right.x = state.w - 78;
+  state.right.y = state.h / 2;
+  state.right.a = Math.PI;
+}
+
+function tanksAi(state) {
+  const me = state.right;
+  const them = state.left;
+  const roll = nextSeed(state);
+  let diff = Math.atan2(them.y - me.y, them.x - me.x) - me.a;
+  diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+  const aheadX = me.x + Math.cos(me.a) * 18;
+  const aheadY = me.y + Math.sin(me.a) * 18;
+  const blocked = tankHits(state, aheadX, aheadY, 'right');
+  state.held.right.turn = Math.abs(diff) < 0.08 ? 0 : diff > 0 ? 1 : -1;
+  if (blocked) state.held.right.turn = state.held.right.turn || 1;
+  state.held.right.go = blocked ? 0 : 1;
+  if ((roll % 4) !== 0 && Math.abs(diff) < 0.35 && state.cool.right <= 0) state.held.right.fire = 1;
+}
+
+export function stepTanks(state) {
+  if (!state || state.over) return state;
+  driveTank(state, 'left');
+  if (state.ai) tanksAi(state);
+  driveTank(state, 'right');
+  const shots = (state.shots || []).filter((shot) => shot.alive);
+  let scored = false;
+  shots.forEach((shot) => {
+    if (scored || state.over) return;
+    moveShot(state, shot);
+    if (!shot.alive) return;
+    const target = shot.owner === 'left' ? state.right : state.left;
+    if (Math.hypot(shot.x - target.x, shot.y - target.y) <= TANK + SHOT_R) {
+      scoreTank(state, shot.owner === 'left' ? 0 : 1);
+      scored = true;
+    }
+  });
+  if (!scored && !state.over) state.shots = shots.filter((shot) => shot.alive);
+  state.tick += 1;
+  return state;
+}
+
+function drawCycles(state, ctx) {
+  const cell = 16;
+  ctx.fillStyle = '#102033';
+  ctx.fillRect(0, 0, state.w, state.h);
+  const colors = ['#f4f7fb', '#3dde7a'];
+  state.riders.forEach((rider, index) => {
+    ctx.fillStyle = rider.alive ? colors[index] : '#6d7a88';
+    rider.body.forEach((part, partIndex) => {
+      const inset = partIndex === 0 && rider.alive ? 1 : 2;
+      ctx.fillRect(part.x * cell + inset, part.y * cell + inset, cell - inset * 2, cell - inset * 2);
+    });
+  });
+}
+
+function drawTanks(state, ctx) {
+  ctx.fillStyle = '#102033';
+  ctx.fillRect(0, 0, state.w, state.h);
+  ctx.fillStyle = '#243044';
+  (state.walls || []).forEach((wall) => ctx.fillRect(wall.x, wall.y, wall.w, wall.h));
+  const paint = (tank, color) => {
+    ctx.save();
+    ctx.translate(tank.x, tank.y);
+    ctx.rotate(tank.a);
+    ctx.fillStyle = color;
+    ctx.fillRect(-12, -8, 22, 16);
+    ctx.fillRect(8, -2.5, 12, 5);
+    ctx.restore();
+  };
+  paint(state.left, '#f4f7fb');
+  paint(state.right, '#3dde7a');
+  ctx.fillStyle = '#f0c14a';
+  (state.shots || []).forEach((shot) => {
+    if (!shot.alive) return;
+    ctx.beginPath();
+    ctx.arc(shot.x, shot.y, SHOT_R, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
 export function arcadeCues(prev, next, role = 'host') {
   if (!prev || !next || prev.over) return [];
   if (next.over) {
     const mine = role === 'guest' ? 'right' : 'left';
     if (next.winner === 'draw') return ['draw'];
     return [next.winner === mine ? 'win' : 'lose'];
+  }
+  if ((next.id || prev.id) === 'cycles' || next.riders) {
+    const died = (prev.riders || []).some((rider, index) => rider?.alive && next.riders?.[index] && !next.riders[index].alive);
+    if (died) return ['die'];
+    if (prev.tick !== next.tick) return ['tick'];
+    return [];
   }
   if ((next.id || prev.id) === 'snakes' || next.snakes) {
     const died = (prev.snakes || []).some((snake, index) => snake?.alive && next.snakes?.[index] && !next.snakes[index].alive);
@@ -793,6 +1094,8 @@ export function drawArcade(state, ctx) {
   if (state.id === 'snakes') drawSnakes(state, ctx);
   else if (state.id === 'hockey') drawHockey(state, ctx);
   else if (state.id === 'soccer') drawSoccer(state, ctx);
+  else if (state.id === 'cycles') drawCycles(state, ctx);
+  else if (state.id === 'tanks') drawTanks(state, ctx);
   else drawPong(state, ctx);
 }
 
@@ -880,10 +1183,23 @@ function circleBall() {
   return '<circle cx="300" cy="180" r="7" fill="#f7f3e8"/>';
 }
 
+function cyclesShot() {
+  const cell = (x, y, color) => `<rect x="${x * 16 + 1}" y="${y * 16 + 1}" width="14" height="14" rx="2" fill="${color}"/>`;
+  const left = [[2, 10], [3, 10], [4, 10], [5, 10], [6, 10], [6, 9], [6, 8], [6, 7]].map(([x, y]) => cell(x, y, '#f4f7fb')).join('');
+  const right = [[18, 10], [17, 10], [16, 10], [15, 10], [14, 10], [14, 11], [14, 12], [14, 13]].map(([x, y]) => cell(x, y, '#3dde7a')).join('');
+  return `<svg viewBox="0 0 336 336" role="img" aria-label="Light cycles"><rect width="336" height="336" fill="#102033"/>${left}${right}</svg>`;
+}
+
+function tanksShot() {
+  return '<svg viewBox="0 0 640 360" role="img" aria-label="Tanks"><rect width="640" height="360" fill="#102033"/><rect x="304" y="0" width="32" height="130" fill="#243044"/><rect x="304" y="230" width="32" height="130" fill="#243044"/><g fill="#f4f7fb"><rect x="70" y="172" width="28" height="16" rx="2"/><rect x="96" y="177" width="14" height="6"/></g><g fill="#3dde7a"><rect x="530" y="177" width="14" height="6"/><rect x="542" y="172" width="28" height="16" rx="2"/></g><circle cx="360" cy="180" r="4" fill="#f0c14a"/></svg>';
+}
+
 function arcadeShot(id) {
   if (id === 'snakes') return snakesShot();
   if (id === 'hockey') return hockeyShot();
   if (id === 'soccer') return soccerShot();
+  if (id === 'cycles') return cyclesShot();
+  if (id === 'tanks') return tanksShot();
   return pongShot();
 }
 

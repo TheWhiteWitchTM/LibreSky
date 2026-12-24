@@ -96,7 +96,7 @@ import {
 import { accountGone, aiTag, applySettledConvos, applyShortLinks, caretToken, caretWord, convoIsRequest, convoUnread, escapeHtml, followBackDue, followCleanupMatch, followSpam, forceStyles, fullCount, graphemeLength, groupInfo, hostOf, joinCodeFromText, latestGroupCall, liveStatusActive, liveUriAllowed, memberRole, messageSender, messagesForConvo, needsFollowBack, normalizeSentMessage, notesHaveFollowBack, omitTrailingPostLink, ownUnread, parseCallMessage, parseGameMessage, parseHash, parsePlayMessage, parseShareMessage, partitionConvos, playLine, postHash, profileHash, replyTargets, richText, safeUrl, shouldFollowBack, streamPlayer, styleFlags, tagFromQuery, timeAgo, toShortUrl, toggleStyle, trailingUrl, trimLink, withoutTrailingUrl } from './util.js';
 import { cardHtml, communityLink, filterCommunities, headHtml } from './community.js';
 import { activeMatch, applyMove, boardView, chooseMove, describe, flipped, gameById, gameLine, gamesPageHtml, logHtml, pickSquare, promoHtml, replayGame, resultOf, startGame } from './games.js';
-import { arcadeCues, arcadeTitle, drawArcade, isArcade, queueDir, queueHockey, queuePong, queueSoccer, startHockey, startPong, startSnakes, startSoccer, stepHockey, stepPong, stepSnakes, stepSoccer } from './arcade.js';
+import { arcadeCues, arcadeTitle, drawArcade, isArcade, queueDir, queueHockey, queuePong, queueSoccer, queueTanks, startCycles, startHockey, startPong, startSnakes, startSoccer, startTanks, stepCycles, stepHockey, stepPong, stepSnakes, stepSoccer, stepTanks } from './arcade.js';
 import { gifDescription, gifRecordUrl, isAnimatedGif } from './gif.js';
 import { sendMesh, startMesh, stopMesh } from './mesh.js';
 import { signalCode, signalPost } from './signal.js';
@@ -8449,6 +8449,7 @@ function releaseArcadeHold() {
   if (arcade?.state?.id === 'pong') arcadePress('stop');
   if (arcade?.state?.id === 'hockey') hockeyPress();
   if (arcade?.state?.id === 'soccer') soccerSlide();
+  if (arcade?.state?.id === 'tanks') tanksPress();
 }
 
 function stopArcade() {
@@ -8465,6 +8466,8 @@ function arcadeState(id, seed) {
   if (id === 'snakes') return startSnakes(seed);
   if (id === 'hockey') return startHockey(seed);
   if (id === 'soccer') return startSoccer(seed);
+  if (id === 'cycles') return startCycles(seed);
+  if (id === 'tanks') return startTanks(seed);
   return startPong(seed);
 }
 
@@ -8473,13 +8476,14 @@ function arcadeStatus() {
   if (arcade.mode === 'wait') return 'Waiting for the host…';
   const state = arcade.state;
   if (!state) return '';
-  if (state.id === 'pong' || state.id === 'hockey' || state.id === 'soccer') {
+  if (state.id === 'pong' || state.id === 'hockey' || state.id === 'soccer' || state.id === 'tanks') {
     if (state.over) return (arcade.role === 'guest' ? state.winner === 'right' : state.winner === 'left') ? 'You win' : 'They win';
     if (state.id === 'soccer') {
       const side = arcade.role === 'guest' ? 'right' : 'left';
       const line = (state.pick?.[side] ?? 0) + 1;
       return `${state.score[0]} – ${state.score[1]} · Rod ${line} · Space kicks`;
     }
+    if (state.id === 'tanks') return `${state.score[0]} – ${state.score[1]} · Turn, drive, and fire`;
     return `${state.score[0]} – ${state.score[1]}`;
   }
   if (state.over) {
@@ -8487,6 +8491,7 @@ function arcadeStatus() {
     const mine = arcade.role === 'guest' ? 'right' : 'left';
     return state.winner === mine ? 'You win' : 'They win';
   }
+  if (state.id === 'cycles') return 'Leave a wall. Do not hit one.';
   return state.id === 'snakes' ? 'Eat the food. Do not hit a wall or a snake.' : 'First to five.';
 }
 
@@ -8499,6 +8504,9 @@ function arcadePad() {
   if (!arcade?.state) return '';
   if (arcade.state.id === 'pong') {
     return `<div class="arcade-pad">${padDir('up', 'Up', '-90deg')}${padDir('down', 'Down', '90deg')}<button type="button" class="icon-btn" data-act="arcade-dir" data-dir="stop" aria-label="Stop" data-tip="Stop">${icon('stop')}</button></div>`;
+  }
+  if (arcade.state.id === 'tanks') {
+    return `<div class="arcade-pad">${padDir('left', 'Left', '0deg')}${padDir('up', 'Drive', '-90deg')}${padDir('right', 'Right', '180deg')}<button type="button" class="arcade-kick" data-act="arcade-fire" aria-label="Fire" data-tip="Fire">Fire</button></div>`;
   }
   const kick = arcade.state.id === 'soccer'
     ? '<button type="button" class="arcade-kick" data-act="arcade-kick" aria-label="Kick" data-tip="Kick">Kick</button>'
@@ -8513,6 +8521,7 @@ function paintArcade() {
   if (arcade.state?.id === 'pong') arcadePress(pongDir());
   if (arcade.state?.id === 'hockey') hockeyPress();
   if (arcade.state?.id === 'soccer') soccerSlide();
+  if (arcade.state?.id === 'tanks') tanksPress();
   if (arcade.state?.over) arcade.paintedOver = true;
   const full = $('game')?.classList.contains('is-full');
   const name = arcadeTitle(arcade.game || arcade.state?.id || 'pong');
@@ -8553,6 +8562,15 @@ function arcadeCueState(state) {
       snakes: (state.snakes || []).map((snake) => ({ alive: Boolean(snake.alive), length: snake.body?.length || 0 })),
     };
   }
+  if (state.id === 'cycles') {
+    return {
+      id: 'cycles',
+      over: Boolean(state.over),
+      winner: state.winner || '',
+      tick: state.tick || 0,
+      riders: (state.riders || []).map((rider) => ({ alive: Boolean(rider.alive) })),
+    };
+  }
   if (state.id === 'hockey') {
     return {
       id: 'hockey',
@@ -8561,6 +8579,17 @@ function arcadeCueState(state) {
       h: state.h,
       score: [state.score?.[0] || 0, state.score?.[1] || 0],
       puck: { y: state.puck?.y, vx: state.puck?.vx, vy: state.puck?.vy },
+    };
+  }
+  if (state.id === 'tanks') {
+    const shot = (state.shots || []).find((item) => item.alive) || {};
+    return {
+      id: 'tanks',
+      over: Boolean(state.over),
+      winner: state.winner || '',
+      h: state.h,
+      score: [state.score?.[0] || 0, state.score?.[1] || 0],
+      ball: { y: shot.y, vx: shot.vx, vy: shot.vy },
     };
   }
   return {
@@ -8580,7 +8609,7 @@ function hearArcade(before, after) {
 
 function runArcade() {
   if (arcadeTimer) clearInterval(arcadeTimer);
-  const pace = arcade?.state?.id === 'snakes' ? 140 : 32;
+  const pace = arcade?.state?.id === 'snakes' ? 140 : arcade?.state?.id === 'cycles' ? 110 : 32;
   arcadeTimer = setInterval(() => {
     if (!arcade || arcade.mode === 'wait' || !arcade.state) return;
     if (arcade.role !== 'guest' && !arcade.state.over) {
@@ -8588,9 +8617,11 @@ function runArcade() {
       if (arcade.state.id === 'pong') stepPong(arcade.state);
       else if (arcade.state.id === 'hockey') stepHockey(arcade.state);
       else if (arcade.state.id === 'soccer') stepSoccer(arcade.state);
+      else if (arcade.state.id === 'tanks') stepTanks(arcade.state);
+      else if (arcade.state.id === 'cycles') stepCycles(arcade.state, { ai: arcade.role === 'ai' });
       else stepSnakes(arcade.state, { ai: arcade.role === 'ai' });
       hearArcade(before, arcadeCueState(arcade.state));
-      const paced = arcade.state.id === 'pong' || arcade.state.id === 'hockey' || arcade.state.id === 'soccer';
+      const paced = arcade.state.id === 'pong' || arcade.state.id === 'hockey' || arcade.state.id === 'soccer' || arcade.state.id === 'tanks';
       if (arcade.role === 'host' && arcade.usesMesh && arcade.state.tick % (paced ? 2 : 1) === 0) {
         sendMesh(JSON.stringify({ t: 'st', s: arcade.state }));
       }
@@ -8637,7 +8668,12 @@ function onArcadeData(raw) {
       if (message.rod) queueSoccer(arcade.state, 'right', 'rod', Number(message.rod) || 0);
       queueSoccer(arcade.state, 'right', 'y', Number(message.y) || 0);
       if (message.kick) queueSoccer(arcade.state, 'right', 'kick', 1);
-    } else queueDir(arcade.state.snakes[1], Number(message.dir));
+    } else if (arcade.state.id === 'tanks') {
+      queueTanks(arcade.state, 'right', 'turn', Number(message.turn) || 0);
+      queueTanks(arcade.state, 'right', 'go', Number(message.go) || 0);
+      if (message.fire) queueTanks(arcade.state, 'right', 'fire', 1);
+    } else if (arcade.state.id === 'cycles') queueDir(arcade.state.riders[1], Number(message.dir));
+    else queueDir(arcade.state.snakes[1], Number(message.dir));
   }
 }
 
@@ -8742,9 +8778,31 @@ function arcadePress(dir) {
   }
   const map = { up: 0, right: 1, down: 2, left: 3 };
   if (map[dir] == null) return;
-  const snake = guest ? arcade.state.snakes[1] : arcade.state.snakes[0];
-  queueDir(snake, map[dir]);
+  const rider = arcade.state.id === 'cycles'
+    ? (guest ? arcade.state.riders[1] : arcade.state.riders[0])
+    : (guest ? arcade.state.snakes[1] : arcade.state.snakes[0]);
+  queueDir(rider, map[dir]);
   if (guest) sendMesh(JSON.stringify({ t: 'in', dir: map[dir] }));
+}
+
+function tanksAxes() {
+  const left = arcadeKeys.has('left') || arcadeButtons.has('left');
+  const right = arcadeKeys.has('right') || arcadeButtons.has('right');
+  const go = arcadeKeys.has('up') || arcadeButtons.has('up');
+  return {
+    turn: left && !right ? -1 : right && !left ? 1 : 0,
+    go: go ? 1 : 0,
+  };
+}
+
+function tanksPress(fire) {
+  if (!arcade?.state || arcade.state.id !== 'tanks' || arcade.mode === 'wait') return;
+  const side = arcade.role === 'guest' ? 'right' : 'left';
+  const axes = tanksAxes();
+  queueTanks(arcade.state, side, 'turn', axes.turn);
+  queueTanks(arcade.state, side, 'go', axes.go);
+  if (fire) queueTanks(arcade.state, side, 'fire', 1);
+  if (arcade.role === 'guest' && arcade.usesMesh) sendMesh(JSON.stringify({ t: 'in', turn: axes.turn, go: axes.go, fire: fire ? 1 : 0 }));
 }
 
 async function openArcade(gameId, role, extra = {}) {
@@ -8913,9 +8971,10 @@ function handleGameAct(act, node) {
   }
   if (act === 'arcade-push') return pushArcade();
   if (act === 'arcade-kick') return soccerKickNow();
+  if (act === 'arcade-fire') return tanksPress(true);
   if (act === 'arcade-dir') {
     const id = arcade?.state?.id;
-    if (id === 'pong' || id === 'hockey' || id === 'soccer') return undefined;
+    if (id === 'pong' || id === 'hockey' || id === 'soccer' || id === 'tanks') return undefined;
     return arcadePress(node?.dataset.dir || '');
   }
   if (act === 'arcade-again') return restartArcade();
@@ -15849,7 +15908,7 @@ async function startOAuth(event) {
     error.hidden = false;
     error.textContent = err.message || 'Bluesky did not open the login page.';
     button.disabled = false;
-    button.textContent = 'Sign in with Bluesky';
+    button.textContent = 'Sign in';
   }
 }
 
@@ -15873,7 +15932,7 @@ async function startSignup() {
     error.hidden = false;
     error.textContent = err.message || 'Bluesky did not open the signup page.';
     button.disabled = false;
-    button.textContent = 'Create a Bluesky account';
+    button.textContent = 'Create an account';
   }
 }
 
@@ -16378,9 +16437,12 @@ function bind() {
     if (!arcade || !$('game')?.open) return;
     const typing = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
     if (typing) return;
-    if ((event.key === ' ' || event.code === 'Space') && arcade.state?.id === 'soccer') {
+    if ((event.key === ' ' || event.code === 'Space') && (arcade.state?.id === 'soccer' || arcade.state?.id === 'tanks')) {
       event.preventDefault();
-      if (!event.repeat) soccerKickNow();
+      if (!event.repeat) {
+        if (arcade.state.id === 'tanks') tanksPress(true);
+        else soccerKickNow();
+      }
       return;
     }
     const dir = arcadeKey(event.key);
@@ -16407,25 +16469,32 @@ function bind() {
       hockeyPress();
       return;
     }
+    if (arcade.state?.id === 'tanks') {
+      if (dir === 'down') return;
+      arcadeKeys.add(dir);
+      tanksPress();
+      return;
+    }
     arcadePress(dir);
   });
   document.addEventListener('keyup', (event) => {
     const id = arcade?.state?.id;
-    if (id !== 'pong' && id !== 'hockey' && id !== 'soccer') return;
+    if (id !== 'pong' && id !== 'hockey' && id !== 'soccer' && id !== 'tanks') return;
     const dir = arcadeKey(event.key);
     if (!dir || !arcadeKeys.has(dir)) return;
     if ((id === 'pong' || id === 'soccer') && dir !== 'up' && dir !== 'down') return;
     arcadeKeys.delete(dir);
     if (id === 'hockey') hockeyPress();
     else if (id === 'soccer') soccerSlide();
+    else if (id === 'tanks') tanksPress();
     else arcadePress(pongDir());
   });
   document.addEventListener('pointerdown', (event) => {
     const button = event.target.closest?.('[data-act="arcade-dir"]');
     const id = arcade?.state?.id;
-    if (!button || (id !== 'pong' && id !== 'hockey' && id !== 'soccer') || !$('game')?.open) return;
+    if (!button || (id !== 'pong' && id !== 'hockey' && id !== 'soccer' && id !== 'tanks') || !$('game')?.open) return;
     const dir = button.dataset.dir || '';
-    const allowed = id === 'pong' ? ['up', 'down', 'stop'] : ['up', 'down', 'left', 'right'];
+    const allowed = id === 'pong' ? ['up', 'down', 'stop'] : id === 'tanks' ? ['up', 'left', 'right'] : ['up', 'down', 'left', 'right'];
     if (!allowed.includes(dir)) return;
     event.preventDefault();
     try { button.setPointerCapture(event.pointerId); } catch { /* the button can leave the page */ }
@@ -16442,17 +16511,19 @@ function bind() {
     arcadeButtons.add(dir);
     if (id === 'hockey') hockeyPress();
     else if (id === 'soccer') soccerSlide();
+    else if (id === 'tanks') tanksPress();
     else arcadePress(pongDir());
   });
   const releaseArcadeButton = (event) => {
     const button = event.target.closest?.('[data-act="arcade-dir"]');
     const id = arcade?.state?.id;
-    if (!button || (id !== 'pong' && id !== 'hockey' && id !== 'soccer')) return;
+    if (!button || (id !== 'pong' && id !== 'hockey' && id !== 'soccer' && id !== 'tanks')) return;
     const dir = button.dataset.dir || '';
     if (!arcadeButtons.has(dir)) return;
     arcadeButtons.delete(dir);
     if (id === 'hockey') hockeyPress();
     else if (id === 'soccer') soccerSlide();
+    else if (id === 'tanks') tanksPress();
     else arcadePress(pongDir());
   };
   document.addEventListener('pointerup', releaseArcadeButton);

@@ -240,40 +240,35 @@
   <button type="button" class="fab" data-act="compose" aria-label="Post"><svg class="ico" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg></button>
 
   <dialog id="login" hidden>
-    <div class="login-hero">
-      <p class="login-name">LibreSky<span>A Bluesky client</span></p>
-      <div class="login-features" aria-label="LibreSky features">
-        <span>Edit</span>
-        <span>AI</span>
-        <span>Voice</span>
-        <span>Video</span>
-        <span>Chat</span>
-      </div>
-    </div>
     <form id="login-form">
-      <div class="gate-brand">
-        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0085ff"/><circle cx="22" cy="11" r="3.2" fill="#fff"/><path d="M6 21c4-4 7-4 11 0s7 4 11 0" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
-        Libre<span>Sky</span>
+      <div class="login-mark" aria-hidden="true">
+        <svg class="mark" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0085ff"/><circle cx="22" cy="11" r="3.2" fill="#fff"/><path d="M6 21c4-4 7-4 11 0s7 4 11 0" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
       </div>
       <h2>Sign in</h2>
-      <p class="dim">LibreSky uses your Bluesky account. The password is entered on Bluesky’s page, not here.</p>
-      <label>Handle <span class="dim">(optional)</span>
-        <input id="login-handle" name="username" autocomplete="username" placeholder="you.bsky.social" spellcheck="false">
+      <p class="login-lead">Username or email. The password is entered on Bluesky’s page.</p>
+      <label class="login-field">Username or email
+        <span class="login-input">
+          <span class="login-at" aria-hidden="true">@</span>
+          <input id="login-handle" name="username" autocomplete="username" placeholder="you.bsky.social" spellcheck="false" aria-label="Username or email">
+        </span>
       </label>
       <p class="form-error" id="login-error" hidden></p>
-      <button class="primary" id="login-oauth" type="submit">Sign in with Bluesky</button>
-      <button class="browse-btn" id="login-browse" type="button">Browse without signing in</button>
-      <button class="text-btn" id="login-signup" type="button">Create a Bluesky account</button>
+      <button class="primary" id="login-oauth" type="submit">Sign in</button>
+      <button class="login-ghost" id="login-browse" type="button">Browse without signing in</button>
+      <p class="login-alt">New to Bluesky? <button class="text-btn inline" id="login-signup" type="button">Create an account</button></p>
+      <p class="login-host">Hosting provider: Bluesky</p>
       <button class="text-btn" id="login-app-toggle" type="button">Use an app password</button>
       <div id="app-password-box" hidden>
-        <label>App password
-          <input id="login-password" type="password" autocomplete="current-password">
+        <label class="login-field">App password
+          <span class="login-input">
+            <input id="login-password" type="password" autocomplete="current-password" aria-label="App password">
+          </span>
         </label>
         <button class="primary" id="login-password-btn" type="button">Sign in</button>
-        <p class="dim"><a href="https://bsky.app/settings/app-passwords" target="_blank" rel="noopener noreferrer">Create one in Bluesky settings</a>. You do not need this for a normal sign-in.</p>
+        <p class="dim"><a href="https://bsky.app/settings/app-passwords" target="_blank" rel="noopener noreferrer">Create one in Bluesky settings</a>.</p>
       </div>
       <div id="login-downloads"></div>
-      <p class="dim remember">You stay signed in on this browser until you sign out. LibreSky cannot read the login saved in the Bluesky app, because each site keeps its own session. If this browser is already signed in on Bluesky’s site, the next page asks you to allow LibreSky and usually skips the password. When it does ask, that is your Bluesky password.</p>
+      <p class="dim remember">You stay signed in on this browser until you sign out. If Bluesky’s site is already open here, the next page asks you to allow LibreSky.</p>
     </form>
   </dialog>
 

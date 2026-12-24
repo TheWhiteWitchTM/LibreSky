@@ -7,14 +7,19 @@ import {
   queueHockey,
   queuePong,
   queueSoccer,
+  queueTanks,
+  startCycles,
   startHockey,
   startPong,
   startSnakes,
   startSoccer,
+  startTanks,
+  stepCycles,
   stepHockey,
   stepPong,
   stepSnakes,
   stepSoccer,
+  stepTanks,
 } from './arcade.js';
 import { parseCallMessage, parsePlayMessage } from './util.js';
 
@@ -80,12 +85,18 @@ test('the games page keeps the marble board and adds pong and snakes', () => {
   assert.ok(html.includes('data-game="snakes"'));
   assert.ok(html.includes('data-game="hockey"'));
   assert.ok(html.includes('data-game="soccer"'));
+  assert.ok(html.includes('data-game="cycles"'));
+  assert.ok(html.includes('data-game="tanks"'));
+  assert.ok(html.includes('Light cycles'));
+  assert.ok(html.includes('Tanks'));
   assert.ok(html.includes('Play AI'));
   assert.ok(html.includes('aria-label="Pong"'));
   assert.ok(html.includes('circle cx="548"'));
   assert.ok(html.includes('aria-label="Snakes"'));
   assert.ok(html.includes('aria-label="Hockey"'));
   assert.ok(html.includes('aria-label="Table soccer"'));
+  assert.ok(html.includes('aria-label="Light cycles"'));
+  assert.ok(html.includes('aria-label="Tanks"'));
   assert.ok(html.includes('#3dde7a'));
   assert.ok(html.includes('#f0c14a'));
   assert.ok(html.includes('#7ec8ff'));
@@ -223,6 +234,10 @@ test('a call room is optional and a play invite names the game', () => {
   const soccerInvite = parsePlayMessage('!ls play soccer abcdefghij23 invite');
   assert.equal(soccerInvite.game, 'soccer');
   assert.equal(soccerInvite.room, 'abcdefghij23');
+  const cyclesInvite = parsePlayMessage('!ls play cycles abcdefghij23 invite');
+  assert.equal(cyclesInvite.game, 'cycles');
+  const tanksInvite = parsePlayMessage('!ls play tanks abcdefghij23 invite');
+  assert.equal(tanksInvite.game, 'tanks');
   assert.equal(parsePlayMessage('!ls play chess abcdefghij23 invite'), null);
 });
 
@@ -269,4 +284,70 @@ test('table soccer slides a rod, kicks, and scores', () => {
   const before = goal.score[1];
   stepSoccer(goal);
   assert.equal(goal.score[1], before + 1);
+});
+
+test('light cycles leave a wall and the ai turns before a head-on crash', () => {
+  const state = startCycles(1);
+  const other = startCycles(1);
+  assert.deepEqual(state.riders[0].body, other.riders[0].body);
+  const rider = state.riders[0];
+  assert.equal(queueDir(rider, 3), false);
+  assert.equal(queueDir(rider, 0), true);
+  rider.body = [{ x: 3, y: 3 }, { x: 3, y: 4 }, { x: 4, y: 4 }, { x: 4, y: 3 }];
+  rider.dir = 0;
+  rider.queued = 1;
+  stepCycles(state, { ai: false });
+  assert.equal(state.riders[0].alive, false);
+  assert.equal(state.over, true);
+  assert.equal(state.winner, 'right');
+  const live = startCycles(4);
+  const plan = [0, 0, 0, 0, 0, 0, 3, 3, 3, 2, 2, 2];
+  for (let i = 0; i < plan.length; i += 1) {
+    queueDir(live.riders[0], plan[i]);
+    stepCycles(live, { ai: true });
+  }
+  assert.equal(live.over, false);
+  assert.equal(live.riders[0].alive, true);
+  assert.equal(live.riders[1].alive, true);
+  assert.ok(live.riders[1].body.length > 8);
+  const moved = startCycles(2);
+  const next = startCycles(2);
+  next.tick = 1;
+  assert.deepEqual(arcadeCues(moved, next), ['tick']);
+});
+
+test('tanks turn, bounce a shot, and score a hit', () => {
+  const state = startTanks(6);
+  const other = startTanks(6);
+  assert.equal(state.left.a, other.left.a);
+  const start = state.left.a;
+  queueTanks(state, 'left', 'turn', 1);
+  stepTanks(state);
+  assert.ok(state.left.a > start);
+  const held = state.left.a;
+  queueTanks(state, 'left', 'turn', 0);
+  stepTanks(state);
+  assert.equal(state.left.a, held);
+  const shot = startTanks(1);
+  shot.shots = [{ x: 6, y: 40, vx: -5, vy: 0, owner: 'right', alive: true, life: 30 }];
+  stepTanks(shot);
+  assert.ok(shot.shots[0].vx > 0);
+  const hit = startTanks(1);
+  hit.right.x = 400;
+  hit.right.y = 180;
+  hit.shots = [{ x: 384, y: 180, vx: 8, vy: 0, owner: 'left', alive: true, life: 30 }];
+  const before = hit.score[0];
+  stepTanks(hit);
+  assert.equal(hit.score[0], before + 1);
+  const ai = startTanks(8);
+  const twin = startTanks(8);
+  ai.ai = true;
+  twin.ai = true;
+  stepTanks(ai);
+  stepTanks(twin);
+  assert.equal(ai.right.x, twin.right.x);
+  assert.equal(ai.right.a, twin.right.a);
+  queueTanks(ai, 'left', 'fire', 1);
+  stepTanks(ai);
+  assert.ok(ai.shots.some((item) => item.owner === 'left'));
 });

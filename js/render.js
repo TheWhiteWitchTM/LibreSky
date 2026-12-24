@@ -1388,7 +1388,7 @@ function messagePreview(message) {
   }
   const play = parsePlayMessage(message.text);
   if (play) {
-    const playNames = { pong: 'Pong', snakes: 'Snakes', hockey: 'Hockey', soccer: 'Table soccer' };
+    const playNames = { pong: 'Pong', snakes: 'Snakes', hockey: 'Hockey', soccer: 'Table soccer', cycles: 'Light cycles', tanks: 'Tanks' };
     return `${playNames[play.game] || 'Game'} invite`;
   }
   const call = parseCallMessage(message.text);
